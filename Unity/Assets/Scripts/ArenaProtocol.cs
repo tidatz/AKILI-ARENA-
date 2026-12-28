@@ -1,0 +1,36 @@
+using System;
+using UnityEngine;
+
+namespace AkiliArena {
+    [Serializable] public class Profile { public string id,name,skin,league; public int coins,xp,lp; }
+    [Serializable] public class Athlete { public string id,name,skin; public float progress; public int health,stamina,focus,score,correct,wrong,lane,stepIndex,gateAnswered; public bool finished,forfeit,boost,block,dodge,counter; }
+    [Serializable] public class Gate { public int id; public string target; public string[] choices; public long expires; }
+    [Serializable] public class Result { public string id,name; public int rank,reward,correct,score,progress; public bool forfeit,draw; }
+    [Serializable] public class Room { public string id,mode,status,phase; public int min,max,round,distance; public long startAt,started,endsAt,roundEnds; public Athlete[] players; public Gate challenge; public Result[] results; public string[] pattern; }
+    [Serializable] public class State { public Profile user; public string token,role; public string[] inventory; public bool dailyClaimed; public long serverTime; public Room room; }
+    [Serializable] public class Access { public string email,password,name; }
+    [Serializable] public class Join { public string mode,eventId; }
+    [Serializable] public class LeagueEvent { public string id,title,mode; public long opens,closes; }
+    [Serializable] public class Leagues { public LeagueEvent[] events; }
+    [Serializable] public class StoreItem { public string item; }
+    [Serializable] public class InputAction { public string action; }
+    [Serializable] public class GateAction { public string action; public int value,challengeId; }
+    [Serializable] public class StepAction { public string action,value; }
+    [Serializable] public class Failure { public string error; }
+    [Serializable] public class Rankings { public Profile[] players; }
+
+    public static class ArenaConfig {
+        public static string Endpoint {
+            get { var asset=Resources.Load<TextAsset>("ArenaEndpoint"); return asset == null ? "" : asset.text.Trim().TrimEnd('/'); }
+        }
+        public static bool IsAllowed(string url) {
+            if(!Uri.TryCreate(url,UriKind.Absolute,out Uri uri)||!string.IsNullOrEmpty(uri.UserInfo)||!string.IsNullOrEmpty(uri.Query)||!string.IsNullOrEmpty(uri.Fragment)) return false;
+            if(uri.Scheme=="https")return true;
+#if UNITY_EDITOR
+            return uri.Scheme=="http" && uri.IsLoopback;
+#else
+            return false;
+#endif
+        }
+    }
+}

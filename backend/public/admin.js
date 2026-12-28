@@ -1,0 +1,16 @@
+const $=id=>document.getElementById(id);
+async function api(path,data){const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data===undefined?undefined:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
+const status=t=>$('status').textContent=t;
+function renderRows(el,rows,keys){el.replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const k of keys){const td=document.createElement('td');td.textContent=String(row[k]??'');tr.append(td)}el.append(tr)}}
+async function dashboard(){
+ const [m,p,o,l]=await Promise.all([api('admin/metrics'),api('admin/players'),api('admin/orders'),api('admin/leagues')]);
+ $('auth').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
+ const labels={users:'Akaunti',rooms:'Vyumba',live:'Wachezaji active',completed:'Mechi kamili',coins:'AC Coins',orders:'Orders'};
+ $('metrics').replaceChildren();for(const [k,v] of Object.entries(labels)){const card=document.createElement('article');card.className='stat';const l=document.createElement('span');l.textContent=v;const n=document.createElement('strong');n.textContent=m[k];card.append(l,n);$('metrics').append(card)}
+ renderRows($('leagues'),l.events.map(e=>({...e,opens:new Date(e.opens).toLocaleString(),closes:new Date(e.closes).toLocaleString()})),['title','mode','opens','closes']);renderRows($('players'),p.players,['name','coins','xp','lp']);renderRows($('orders'),o.orders,['id','amount','coins','status']);status('')
+}
+for(const [id,path] of [['login','login'],['setup','admin/setup']])$(id).addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const d=await api(path,Object.fromEntries(new FormData(e.target)));e.target.reset();if(id==='login'&&d.role!=='admin'){await api('logout',{});throw Error('Akaunti hii si admin.')}await dashboard()}catch(err){status(err.message)}finally{button.disabled=false}});
+$('league').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{d.opens=new Date(d.opens).toISOString();d.closes=new Date(d.closes).toISOString();await api('admin/leagues',d);e.target.reset();await dashboard();status('Ligi imeundwa.')}catch(err){status(err.message)}});
+$('refresh').onclick=()=>dashboard().catch(e=>status(e.message));
+$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(e){status(e.message)}};
+dashboard().catch(()=>{});

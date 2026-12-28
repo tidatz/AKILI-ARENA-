@@ -1,16 +1,31 @@
-# AKILI ARENA
+# AKILI ARENA — Unity / live server
 
-AKILI ARENA is an original multiplayer competitive game for Android and iOS. The three launch modes are Speed Racing, Mind Boxing, and Sprint Battle.
+Original 3D cognitive sports game for Android and iOS by TIDA Academy.
 
-## Project roadmap
-- Native Unity 3D client and original licensed game assets
-- Real-player matchmaking and authoritative game servers
-- Unified virtual AC coin wallet, results, XP, rankings and leagues
-- Secure account management, cosmetic shop, and administration
-- Android signed release and iOS distribution after device, load, and security testing
+**Current release stage: 1.0.0-alpha.1 — source implementation, not a signed or store-ready release.** Backend integration tests pass. Unity source has not yet been compiled in Unity Cloud and procedural art is an early blockout, not the final realistic character/vehicle art. No public backend, production payment traffic, Android APK or iOS archive has been released.
 
-## Current status
-The repository has been initialized for production development. Unity gameplay, live hosting, payment integration, and signed release builds are not yet complete. AC coins are in-game currency only; no cash-out and no pay-to-win.
+## Repository
+- `Unity/`: Unity 6 LTS native C# client, touch UI, three 3D arenas, lobby/match/results, profile, leaderboard, scheduled league events, daily reward, cosmetic store.
+- `backend/`: Node.js 24 + persistent SQLite, authoritative competitive simulation, email/password registration/login, wallet ledger, admin dashboard with league scheduling, payment adapter.
+- `docs/DEPLOYMENT.md`: deployment and release gates.
 
-## Security
-Never commit payment API secrets, credentials, signing keystores, production secrets, or private player data. Store credentials only in authorized secure environment settings.
+### Modes
+- Speed Racing: 4–8 real players; visual gates, boost and braking.
+- Mind Boxing: 2 real players; attack/block/dodge/counter, rounds, health and stamina.
+- Sprint Battle: 4–8 real players; rhythm, stamina and boost.
+Server starts matches only above minimum population; no bots. It owns scoring and coin balances. AC Coins are internal and non-transferable, with no cash-out. The current defaults are 100 welcome coins, 10 entry coins, daily 20 coins, mode-dependent winner rewards and cosmetic-only store. These are balancing decisions, not monetization approval.
+
+### Run backend
+```sh
+cd backend
+npm test
+node --env-file=.env server.mjs
+```
+Copy `.env.example` to ignored `.env` locally or enter settings in the cloud host's secret manager.
+The admin dashboard is at the backend root. Put the approved administrator email in `ARENA_ADMIN_EMAIL` on the server and generate a random one-time `ARENA_ADMIN_INVITE` of at least 32 characters, never in Git. The admin chooses their own password on first sign-up. The configured email cannot register as an ordinary player. After setup remove the invite. Email recovery and verified player email onboarding are still release gates.
+
+### Payments
+Abliner Mobile Money adapter is server-only, off by default; no real payment API call has been made. See docs for compliance, idempotency and signed webhook requirements. Do not enable external coin payment in Play/App Store distributions unless applicable store terms explicitly permit it. Android/iOS store billing and receipt verification are not implemented in this alpha.
+
+### Unity Cloud
+Unity project subfolder `Unity`; scene `Assets/Scenes/Arena.unity`; version `6000.0.87f1` (use available supported compatible Unity 6 LTS if necessary, with revalidation). Native app needs a reachable HTTPS backend URL. Build settings can call `AkiliArena.Editor.ArenaBuild.PreExport` as a pre-export method. Do not publish a release until cloud compilation, physical-device multiplayer, security, performance, payments policy and signing checks pass.

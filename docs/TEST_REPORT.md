@@ -1,0 +1,3 @@
+# Verification — 2026-12-28
+Backend: Node 24, eleven automated tests passed. They cover server-controlled match start, real independent sessions for the three modes, wallet/rewards, repeated daily rewards, cosmetic ownership, interruption refunds, authenticated HTTP/SSE, admin one-time bootstrap and access control, email login, disabled payment initiation, mocked Abliner request signing and webhook tamper/freshness rejection, admin league scheduling and event joining, and exact-once verified payment credit.
+No actual Unity editor, dotnet or C# compiler was present in this workspace. Native code is not compiled and its visual/device behavior is not certified. No actual Abliner calls or payments, no signed Android APK, no iOS build. 

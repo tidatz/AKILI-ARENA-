@@ -1,0 +1,345 @@
+import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, randomUUID, createHash, timingSafeEqual, scrypt, randomInt } from 'node:crypto';
+import { readFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
+import { dirname, resolve, extname } from 'node:path';
+import { promisify } from 'node:util';
+import { Abliner, verifyWebhook, PACKS } from './abliner.mjs';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const PUBLIC = resolve(ROOT, 'public');
+const MODE = {
+  racing: { name: 'Speed Racing', min: 4, max: 8, fee: 10, distance: 350, duration: 75_000 },
+  boxing: { name: 'Mind Boxing', min: 2, max: 2, fee: 10, duration: 170_000 },
+  sprint: { name: 'Sprint Battle', min: 4, max: 8, fee: 10, distance: 200, duration: 70_000 },
+};
+const SYMBOLS = ['△','○','□','◇','✦'];
+const PATTERN = ['L','R','L','R','R','L','R','L'];
+const ITEMS = {
+  'ember': {id:'ember', name:'Ember Red',price:40,color:'#ef4655'},
+  'ocean': {id:'ocean', name:'Ocean Blue',price:40,color:'#319df4'},
+  'gold': {id:'gold', name:'Champion Gold',price:80,color:'#f3bd47'},
+};
+const derive=promisify(scrypt);
+const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const normalizedEmail=v=>typeof v==='string'?v.trim().toLowerCase():'';
+const passwordValid=v=>typeof v==='string'&&v.length>=12&&v.length<=128;
+const hashPassword=async v=>{const salt=randomBytes(16).toString('hex');return salt+':'+(await derive(v,salt,64)).toString('hex')};
+const passwordMatches=async(v,stored)=>{const [salt,digest]=(stored||'00000000000000000000000000000000:').split(':');return equal((await derive(v,salt,64)).toString('hex'),digest)};
+const sha = t => createHash('sha256').update(t).digest('hex');
+const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
+const json = (res,status,data) => { if (!res.writableEnded) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));} };
+const fail = (status,message) => Object.assign(new Error(message),{status});
+const tokenFrom = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1] || /(?:^|;\s*)arena_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
+const publicUser = u => ({id:u.id,name:u.name,coins:u.coins,xp:u.xp,lp:u.lp,skin:u.skin,league:u.lp>=1000?'Diamond':u.lp>=500?'Gold':u.lp>=150?'Silver':'Bronze'});
+const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png'};
+
+export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/arena.sqlite'), fast=false, clock=Date.now, adminEmail=process.env.ARENA_ADMIN_EMAIL, adminInvite=process.env.ARENA_ADMIN_INVITE, payments=new Abliner() }={}) {
+  if(dbPath!==':memory:') mkdirSync(dirname(dbPath),{recursive:true});
+  const db=new DatabaseSync(dbPath);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,coins INTEGER NOT NULL CHECK(coins>=0),xp INTEGER NOT NULL DEFAULT 0,lp INTEGER NOT NULL DEFAULT 0,skin TEXT NOT NULL DEFAULT 'default',created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS league_events(id TEXT PRIMARY KEY,title TEXT NOT NULL,mode TEXT NOT NULL,opens INTEGER NOT NULL,closes INTEGER NOT NULL,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS credentials(user_id TEXT PRIMARY KEY REFERENCES users(id),email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('player','admin')));
+    CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),amount INTEGER NOT NULL,coins INTEGER NOT NULL,currency TEXT NOT NULL,provider_id TEXT UNIQUE,status TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS webhook_events(id TEXT PRIMARY KEY,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),delta INTEGER NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY,mode TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS entries(match_id TEXT NOT NULL REFERENCES matches(id),user_id TEXT NOT NULL REFERENCES users(id),fee INTEGER NOT NULL,rank INTEGER,reward INTEGER,PRIMARY KEY(match_id,user_id));
+    CREATE TABLE IF NOT EXISTS match_events(match_id TEXT PRIMARY KEY REFERENCES matches(id),event_id TEXT NOT NULL REFERENCES league_events(id));
+    CREATE TABLE IF NOT EXISTS inventory(user_id TEXT NOT NULL REFERENCES users(id),item_id TEXT NOT NULL,PRIMARY KEY(user_id,item_id));
+  `);
+  function transact(fn){db.exec('BEGIN IMMEDIATE');try{const x=fn();db.exec('COMMIT');return x}catch(e){db.exec('ROLLBACK');throw e}}
+  const getUser=id=>db.prepare('SELECT * FROM users WHERE id=?').get(id);
+  function credit(id,delta,key,reason){
+    if(db.prepare('SELECT 1 FROM ledger WHERE id=?').get(key)) return false;
+    const changed=db.prepare('UPDATE users SET coins=coins+? WHERE id=? AND coins+?>=0').run(delta,id,delta).changes;
+    if(!changed)throw fail(409,'Coins hazitoshi.');
+    db.prepare('INSERT INTO ledger VALUES(?,?,?,?,?)').run(key,id,delta,reason,clock());return true;
+  }
+  // Refund unfinished matches after an interrupted server process.
+  transact(()=>{for(const e of db.prepare("SELECT e.* FROM entries e JOIN matches m ON m.id=e.match_id WHERE m.status='active'").all())credit(e.user_id,e.fee,'refund:'+e.match_id+':'+e.user_id,'Server interruption refund');db.prepare("UPDATE matches SET status='cancelled' WHERE status='active'").run()});
+  const rooms=new Map(), membership=new Map(), connections=new Map(), rate=new Map();
+  const duration = n => fast?Math.max(150,n/35):n;
+  function touch(id){const m=rooms.get(membership.get(id));const p=m?.players.get(id);if(p)p.lastSeen=clock()}
+  function player(id){let u=getUser(id);return {id,name:u.name,skin:u.skin,progress:0,finished:null,forfeit:false,focus:0,stamina:100,health:100,score:0,correct:0,wrong:0,lane:1,lastInput:0,lastStep:0,stepIndex:0,boostUntil:0,brakeUntil:0,defenseUntil:0,dodgeUntil:0,counterUntil:0,gateAnswered:-1,roundDefense:-1,lastSeen:clock()}}
+  function roomFor(id){return rooms.get(membership.get(id))}
+  function newRoom(mode,eventId=null){return {id:randomUUID(),mode,eventId,status:'waiting',players:new Map(),startAt:null,started:null,endsAt:null,challengeIndex:0,challengeNext:0,challenge:null,round:1,phase:'fight',roundEnds:0,finishedAt:0,results:null}}
+  function gate(r,now){
+    const choices=[...SYMBOLS];for(let i=choices.length-1;i>0;i--){let j=randomInt(i+1);[choices[i],choices[j]]=[choices[j],choices[i]];}choices.length=3;
+    r.challengeIndex++;r.challenge={id:r.challengeIndex,choices,target:choices[randomInt(choices.length)],expires:now+duration(3800)};
+    r.challengeNext=now+duration(4800);
+  }
+  function join(id,mode,eventId=null){
+    if(eventId){const event=db.prepare('SELECT * FROM league_events WHERE id=?').get(eventId);if(!event||clock()<event.opens||clock()>=event.closes||event.mode!==mode)throw fail(409,'League event is not open.')}
+    const spec=MODE[mode];if(!spec)throw fail(400,'Mchezo haupatikani.');
+    const old=roomFor(id);
+    if(old&&old.status!=='done'){if(old.mode===mode&&old.eventId===eventId)return old;throw fail(409,'Ondoka kwenye chumba cha sasa kwanza.')}
+    if(old)membership.delete(id);
+    if(getUser(id).coins<spec.fee)throw fail(409,'Coins hazitoshi. Chukua zawadi ya kila siku ikiwa inapatikana.');
+    let r=[...rooms.values()].find(x=>x.mode===mode&&x.eventId===eventId&&['waiting','countdown'].includes(x.status)&&x.players.size<spec.max);
+    if(!r){r=newRoom(mode,eventId);rooms.set(r.id,r)}
+    r.players.set(id,player(id));membership.set(id,r.id);return r;
+  }
+  function leave(id){
+    const r=roomFor(id);if(!r)return;
+    const p=r.players.get(id);
+    if(r.status==='active'){p.forfeit=true;p.finished=null;return}
+    r.players.delete(id);membership.delete(id);
+    if(r.players.size===0&&r.status!=='done')rooms.delete(r.id);
+  }
+  function start(r,now){
+    const spec=MODE[r.mode];
+    for(const [id,p] of r.players)if(getUser(id).coins<spec.fee||now-p.lastSeen>20_000){r.players.delete(id);membership.delete(id)}
+    if(r.players.size<spec.min){r.status='waiting';r.startAt=null;return}
+    transact(()=>{db.prepare("INSERT INTO matches VALUES(?,?,?,?)").run(r.id,r.mode,'active',now);if(r.eventId)db.prepare('INSERT INTO match_events VALUES(?,?)').run(r.id,r.eventId);
+      for(const id of r.players.keys()){credit(id,-spec.fee,'entry:'+r.id+':'+id,'Match entry');db.prepare('INSERT INTO entries(match_id,user_id,fee) VALUES(?,?,?)').run(r.id,id,spec.fee)}});
+    r.status='active';r.started=now;r.endsAt=now+duration(spec.duration);r.roundEnds=now+duration(45_000);if(r.mode==='racing')gate(r,now);
+  }
+  function finish(r,now){
+    if(r.status!=='active')return;
+    let ps=[...r.players.values()];
+    if(r.mode==='boxing')ps.sort((a,b)=>Number(a.forfeit)-Number(b.forfeit)||Number(b.health>0)-Number(a.health>0)||b.score-a.score||b.health-a.health);
+    else ps.sort((a,b)=>Number(a.forfeit)-Number(b.forfeit)||(a.finished!==null&&b.finished!==null?a.finished-b.finished:a.finished!==null?-1:b.finished!==null?1:b.progress-a.progress)||b.correct-a.correct);
+    const tie = ps.length===2&&r.mode==='boxing'&&!ps.some(p=>p.forfeit||p.health===0)&&ps[0].score===ps[1].score&&ps[0].health===ps[1].health;
+    const valid=ps.filter(p=>!p.forfeit).length;
+    const reward = r.mode==='boxing'?(tie?[10,10]:[20,0]):ps.length>=6?[50,20,10]:[30,15,5];
+    const equalRace=(a,b)=>r.mode!=='boxing'&&!a.forfeit&&!b.forfeit&&a.finished===b.finished&&Math.abs(a.progress-b.progress)<.001&&a.correct===b.correct;
+    const results=[];
+    for(let i=0;i<ps.length;){
+      let end=i+1;while(end<ps.length&&equalRace(ps[i],ps[end]))end++;
+      const group=ps.slice(i,end),joint=group.length>1;
+      const prize=joint?Math.floor(reward.slice(i,end).reduce((a,b)=>a+b,0)/group.length):(reward[i]||0);
+      for(const p of group)results.push({id:p.id,name:p.name,rank:tie?1:i+1,reward:p.forfeit||valid===0?0:prize,score:p.score,progress:Math.round(p.progress),correct:p.correct,forfeit:p.forfeit,draw:tie||joint});
+      i=end;
+    }
+    transact(()=>{for(const p of results){if(p.reward)credit(p.id,p.reward,'reward:'+r.id+':'+p.id,'Match reward');
+      db.prepare('UPDATE users SET xp=xp+?,lp=MAX(0,lp+?) WHERE id=?').run(p.forfeit?0:10,p.forfeit?0:p.draw?3:p.rank===1?20:p.rank===2?10:p.rank===3?5:0,p.id);
+      db.prepare('UPDATE entries SET rank=?,reward=? WHERE match_id=? AND user_id=?').run(p.rank,p.reward,r.id,p.id)}
+      db.prepare("UPDATE matches SET status='done' WHERE id=?").run(r.id)});
+    r.status='done';r.finishedAt=now;r.results=results;
+  }
+  function applyInput(id,{action,value,challengeId}){
+    let r=roomFor(id), p=r?.players.get(id), now=clock();
+    if(!r||r.status!=='active'||p.forfeit||p.finished!==null)throw fail(409,'Mashindano hayapo kwenye hatua ya kucheza.');
+    p.lastSeen=now;
+    const cool=fast?8:r.mode==='boxing'?500:180;
+    if(now-p.lastInput<cool)return false;
+    if(r.mode==='racing'){
+      if(action==='gate'){
+        if(!Number.isInteger(value)||value<0||value>2||!r.challenge||now>r.challenge.expires||(!fast&&challengeId!==r.challenge.id)||p.gateAnswered===r.challenge.id)return false;
+        p.gateAnswered=r.challenge.id;p.lane=value;
+        if(r.challenge.choices[value]===r.challenge.target){p.correct++;p.focus=clamp(p.focus+25,0,100);p.progress+=5}
+        else p.wrong++;
+      }else if(action==='boost'&&p.focus>=100&&now>=p.boostUntil){p.focus=0;p.boostUntil=now+duration(2500)}
+      else if(action==='steer'&&Number.isInteger(value)&&value>=0&&value<3)p.lane=value;
+      else if(action==='brake')p.brakeUntil=now+duration(650);
+      else return false;
+    }else if(r.mode==='sprint'){
+      if(action==='step'&&['L','R'].includes(value)){
+        const expected=PATTERN[p.stepIndex%PATTERN.length];
+        if(value===expected&&p.stamina>=3){p.stepIndex++;p.correct++;p.stamina=clamp(p.stamina-2.1,0,100);p.lastStep=now;p.focus=clamp(p.focus+5,0,100);p.progress+=.75}
+        else {p.wrong++;p.stamina=clamp(p.stamina-2,0,100)}
+      }else if(action==='boost'&&p.focus>=100&&now>=p.boostUntil){p.focus=0;p.boostUntil=now+duration(2400)}
+      else if(action==='pace'){p.lastStep=0}
+      else return false;
+    }else{
+      if(r.phase!=='fight'||p.health===0)return false;
+      const q=[...r.players.values()].find(x=>x.id!==id&&!x.forfeit&&x.health>0);
+      if(!q)return false;
+      if(action==='block'&&p.stamina>=3){p.stamina-=3;p.defenseUntil=now+duration(950)}
+      else if(action==='dodge'&&p.stamina>=6){p.stamina-=6;p.dodgeUntil=now+duration(650)}
+      else if(action==='attack'&&p.stamina>=7){
+        p.stamina-=7;
+        if(now<q.defenseUntil||now<q.dodgeUntil){q.score++;q.focus=clamp(q.focus+12,0,100);q.counterUntil=now+duration(1300);q.defenseUntil=0;q.dodgeUntil=0}
+        else{q.health=clamp(q.health-7,0,100);p.score+=2;p.correct++;p.focus=clamp(p.focus+9,0,100)}
+      }else if(action==='counter'&&now<p.counterUntil&&p.stamina>=8){p.stamina-=8;p.counterUntil=0;q.health=clamp(q.health-10,0,100);p.score+=3;p.correct++;p.focus=clamp(p.focus+15,0,100)}
+      else if(action==='focus'&&p.focus>=100){p.focus=0;p.stamina=clamp(p.stamina+24,0,100)}
+      else return false;
+    }
+    p.lastInput=now;return true;
+  }
+  let lastTick=clock();
+  function tick(){
+    let now=clock(),dt=clamp((now-lastTick)/1000,0,.25)*(fast?35:1);lastTick=now;
+    for(const r of rooms.values()){
+      const spec=MODE[r.mode];
+      if(['waiting','countdown'].includes(r.status)){
+        if(r.eventId){const event=db.prepare('SELECT closes FROM league_events WHERE id=?').get(r.eventId);if(!event||now>=event.closes){for(const id of r.players.keys())membership.delete(id);rooms.delete(r.id);continue}}
+        for(const [id,p] of r.players)if(now-p.lastSeen>20_000){r.players.delete(id);membership.delete(id)}
+        if(r.players.size===0){rooms.delete(r.id);continue}
+        if(r.players.size>=spec.min&&r.status==='waiting'){r.status='countdown';r.startAt=now+duration(5000)}
+        if(r.players.size<spec.min&&r.status==='countdown'){r.status='waiting';r.startAt=null}
+        if(r.status==='countdown'&&now>=r.startAt)start(r,now);
+      }else if(r.status==='active'){
+        const ps=[...r.players.values()];
+        for(const p of ps)if(now-p.lastSeen>25_000)p.forfeit=true;
+        if(r.mode==='boxing'){
+          if(ps.some(p=>p.forfeit||p.health===0)){finish(r,now);continue}
+          if(now>=r.roundEnds){
+            if(r.phase==='fight'&&r.round===3){finish(r,now);continue}
+            if(r.phase==='fight'){r.phase='rest';r.roundEnds=now+duration(10_000)}
+            else {r.round++;r.phase='fight';r.roundEnds=now+duration(45_000)}
+          }
+          for(const p of ps)p.stamina=clamp(p.stamina+dt*(r.phase==='rest'?15:3),0,100);
+        }else{
+          if(r.mode==='racing'&&now>=r.challengeNext)gate(r,now);
+          for(const p of ps)if(!p.forfeit&&p.finished===null){
+            let speed=r.mode==='racing'?7:3.0;
+            if(r.mode==='racing'){if(now<p.brakeUntil)speed*=.55;if(now<p.boostUntil)speed*=1.65}
+            else{if(now-p.lastStep<duration(900))speed+=2.8;if(now<p.boostUntil)speed+=4;p.stamina=clamp(p.stamina+dt*(now-p.lastStep<duration(700)?1.6:8),0,100);if(p.stamina<15)speed*=.75}
+            p.progress=Math.min(spec.distance,p.progress+speed*dt);if(p.progress>=spec.distance)p.finished=now;
+          }
+          if(ps.every(p=>p.forfeit||p.finished!==null)){finish(r,now);continue}
+        }
+        if(now>=r.endsAt)finish(r,now);
+      }else if(now-r.finishedAt>5*60_000){for(const id of r.players.keys())if(membership.get(id)===r.id)membership.delete(id);rooms.delete(r.id)}
+    }
+    for(const [key,v] of rate)if(now-v.t>120000)rate.delete(key);
+    for(const [id,stream] of connections){if(stream.res.destroyed){connections.delete(id);continue}touch(id);const payload=JSON.stringify(snapshot(id));if(!stream.res.write('data: '+payload+'\n\n')){stream.res.end();connections.delete(id)}}
+  }
+  function snapshot(id){
+    const r=roomFor(id),u=getUser(id),now=clock();
+    const profile=publicUser(u),inventory=db.prepare('SELECT item_id FROM inventory WHERE user_id=?').all(id).map(x=>x.item_id);
+    const date=new Date(now).toISOString().slice(0,10),dailyClaimed=!!db.prepare('SELECT 1 FROM ledger WHERE id=?').get('daily:'+id+':'+date);
+    if(!r)return {user:profile,inventory,dailyClaimed,room:null,serverTime:now};
+    const ps=[...r.players.values()].map(p=>({id:p.id,name:p.name,skin:p.skin,progress:Math.round(p.progress*100)/100,health:Math.round(p.health),stamina:Math.round(p.stamina),focus:Math.round(p.focus),score:p.score,correct:p.correct,wrong:p.wrong,lane:p.lane,finished:p.finished!==null,forfeit:p.forfeit,boost:now<p.boostUntil,block:now<p.defenseUntil,dodge:now<p.dodgeUntil,counter:now<p.counterUntil,stepIndex:p.stepIndex,gateAnswered:p.gateAnswered}));
+    return {user:profile,inventory,dailyClaimed,serverTime:now,room:{id:r.id,mode:r.mode,eventId:r.eventId,status:r.status,players:ps,min:MODE[r.mode].min,max:MODE[r.mode].max,distance:MODE[r.mode].distance,startAt:r.startAt,started:r.started,endsAt:r.endsAt,challenge:r.challenge,round:r.round,phase:r.phase,roundEnds:r.roundEnds,results:r.results,pattern:PATTERN}};
+  }
+  function auth(req){const t=tokenFrom(req);if(!t)return null;const s=db.prepare('SELECT user_id FROM sessions WHERE hash=? AND expires>?').get(sha(t),clock());return s?.user_id||null}
+  async function rawBody(req){const chunks=[];let size=0;for await(const c of req){size+=c.length;if(size>16384)throw fail(413,'Ombi ni kubwa mno.');chunks.push(c)}return Buffer.concat(chunks)}
+  function parse(raw){try{const data=JSON.parse(raw.toString()||'{}');if(!data||Array.isArray(data)||typeof data!=='object')throw Error();return data}catch{throw fail(400,'JSON batili.')}}
+  async function body(req){return parse(await rawBody(req))}
+  function session(req,res,id,admin=false){const token=randomBytes(32).toString('hex');db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(token),id,clock()+(admin?8*3600000:30*86400000));res.setHeader('Set-Cookie',cookie(req,token,admin?28800:2592000));return token}
+  function role(id){return db.prepare('SELECT role FROM credentials WHERE user_id=?').get(id)?.role||'player'}
+  function adminOnly(req){const id=auth(req);if(!id||role(id)!=='admin')throw fail(403,'Access denied.');return id}
+  function createAccount(name,email,password,accountRole){const id=randomUUID();transact(()=>{db.prepare('INSERT INTO users(id,name,coins,created) VALUES(?,?,0,?)').run(id,name,clock());db.prepare('INSERT INTO credentials VALUES(?,?,?,?)').run(id,email,password,accountRole);if(accountRole==='player')credit(id,100,'welcome:'+id,'Welcome bonus')});return id}
+  function settleOrder(order,d){
+    if(!d||d.type!=='deposit'||d.method!=='mobile'||d.currency!==order.currency||d.amount!==order.amount||d.customer_reference!==order.id||typeof d.id!=='string'||(order.provider_id&&order.provider_id!==d.id))throw fail(409,'Payment does not match order.');
+    if(order.status==='completed')return;
+    if(d.status==='completed'){credit(order.user_id,order.coins,'payment:'+order.id,'Verified coin purchase');db.prepare("UPDATE orders SET provider_id=?,status='completed' WHERE id=?").run(d.id,order.id)}
+    else if(d.status==='failed')db.prepare("UPDATE orders SET provider_id=?,status='failed' WHERE id=?").run(d.id,order.id);
+    else db.prepare("UPDATE orders SET provider_id=?,status='pending' WHERE id=?").run(d.id,order.id);
+  }
+  function limited(key,cap=120){const n=clock();let r=rate.get(key);if(!r||n-r.t>60_000){r={t:n,n:0};rate.set(key,r)}if(++r.n>cap)throw fail(429,'Subiri kidogo.')}
+  function safeOrigin(req){if(!req.headers.origin)return;const o=new URL(req.headers.origin);const host=req.headers.host;if(o.host!==host)throw fail(403,'Origin hairuhusiwi.')}
+  function cookie(req,token,maxAge=2592000){return 'arena_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+maxAge+((req.socket.encrypted||process.env.ARENA_SECURE_COOKIE==='1')?'; Secure':'')}
+  const server=http.createServer(async(req,res)=>{
+    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    try{
+      const url=new URL(req.url,'http://arena.local'),path=url.pathname,method=req.method;
+      if(path.startsWith('/api/')){
+        if(method==='POST')safeOrigin(req);
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-alpha.1'});
+        if(path==='/api/register'&&method==='POST'){
+          limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
+          if(!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name||'')||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
+          if(email===normalizedEmail(adminEmail))throw fail(403,'Use the secure admin setup page.');
+          const pass=await hashPassword(d.password);if(db.prepare('SELECT 1 FROM credentials WHERE email=?').get(email))throw fail(409,'Account already exists.');
+          const id=createAccount(d.name,email,pass,'player');const token=session(req,res,id);return json(res,201,{...snapshot(id),token});
+        }
+        if(path==='/api/admin/setup'&&method==='POST'){
+          limited('admin-setup:'+req.socket.remoteAddress,5);const d=await body(req),email=normalizedEmail(d.email);
+          if(!adminEmail||!adminInvite||adminInvite.length<32||email!==normalizedEmail(adminEmail)||!equal(d.invite,adminInvite)||!passwordValid(d.password))throw fail(403,'Invalid admin setup details.');
+          const pass=await hashPassword(d.password);if(db.prepare("SELECT 1 FROM credentials WHERE role='admin' OR email=?").get(email))throw fail(409,'Admin already configured.');
+          const id=createAccount('TIDA Academy',email,pass,'admin');session(req,res,id,true);return json(res,201,{ok:true});
+        }
+        if(path==='/api/login'&&method==='POST'){
+          limited('login:'+req.socket.remoteAddress,15);const d=await body(req),email=normalizedEmail(d.email);
+          if(!passwordValid(d.password))throw fail(401,'Invalid email or password.');
+          const c=db.prepare('SELECT * FROM credentials WHERE email=?').get(email);
+          if(!await passwordMatches(d.password,c?.password)||!c)throw fail(401,'Invalid email or password.');
+          const token=session(req,res,c.user_id,c.role==='admin');return json(res,200,{...snapshot(c.user_id),role:c.role,...(c.role==='player'?{token}:{})});
+        }
+        if(path==='/api/logout'&&method==='POST'){const t=tokenFrom(req);if(t)db.prepare('DELETE FROM sessions WHERE hash=?').run(sha(t));res.setHeader('Set-Cookie',cookie(req,'',0));return json(res,200,{ok:true})}
+        if(path==='/api/auth'&&method==='POST'){
+          if(!fast)throw fail(410,'Use email registration.');
+          limited('auth:'+req.socket.remoteAddress,30);const {name}=await body(req);if(typeof name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(name.trim()))throw fail(400,'Andika jina lenye herufi 2–24.');
+          const existing=auth(req);if(existing)return json(res,200,snapshot(existing));
+          const id=randomUUID(),token=randomBytes(32).toString('hex');
+          transact(()=>{db.prepare('INSERT INTO users(id,name,coins,created) VALUES(?,?,0,?)').run(id,name.trim(),clock());credit(id,100,'welcome:'+id,'Welcome bonus');db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(token),id,clock()+30*86400000)});
+          res.setHeader('Set-Cookie',cookie(req,token));return json(res,201,snapshot(id));
+        }
+        if(path==='/api/admin/metrics'&&method==='GET'){
+          adminOnly(req);
+          return json(res,200,{users:db.prepare('SELECT COUNT(*) n FROM users').get().n,rooms:rooms.size,live:[...rooms.values()].filter(r=>r.status==='active').reduce((n,r)=>n+r.players.size,0),orders:db.prepare('SELECT COUNT(*) n FROM orders').get().n,coins:db.prepare('SELECT COALESCE(SUM(coins),0) n FROM users').get().n,completed:db.prepare("SELECT COUNT(*) n FROM matches WHERE status='done'").get().n});
+        }
+        if(path==='/api/admin/leagues'&&method==='GET'){adminOnly(req);return json(res,200,{events:db.prepare('SELECT * FROM league_events ORDER BY opens DESC LIMIT 100').all()})}
+        if(path==='/api/admin/leagues'&&method==='POST'){
+          adminOnly(req);limited('admin-league:'+req.socket.remoteAddress,20);const d=await body(req),opens=Date.parse(d.opens),closes=Date.parse(d.closes);
+          if(typeof d.title!=='string'||d.title.trim().length<3||d.title.trim().length>60||!MODE[d.mode]||!Number.isFinite(opens)||!Number.isFinite(closes)||closes<=clock()||closes<=opens||closes-opens>31*86400000)throw fail(400,'Invalid league schedule.');
+          const id=randomUUID();db.prepare('INSERT INTO league_events VALUES(?,?,?,?,?,?)').run(id,d.title.trim(),d.mode,opens,closes,clock());return json(res,201,{id});
+        }
+        if(path==='/api/admin/orders'&&method==='GET'){adminOnly(req);return json(res,200,{orders:db.prepare('SELECT id,amount,currency,coins,status,created FROM orders ORDER BY created DESC LIMIT 50').all()})}
+        if(path==='/api/admin/players'&&method==='GET'){adminOnly(req);return json(res,200,{players:db.prepare("SELECT u.name,u.coins,u.xp,u.lp FROM users u JOIN credentials c ON c.user_id=u.id WHERE c.role='player' ORDER BY u.lp DESC LIMIT 100").all()})}
+        if(path==='/api/webhooks/abliner'&&method==='POST'){
+          const raw=await rawBody(req);if(!verifyWebhook(req.headers,raw,payments.secret,clock()))throw fail(401,'Invalid signature.');
+          const e=parse(raw);if(typeof e.id!=='string'||!['transaction.completed','transaction.failed'].includes(e.event)||!e.data||e.event!=='transaction.'+e.data.status)throw fail(400,'Invalid event.');
+          transact(()=>{if(db.prepare('SELECT 1 FROM webhook_events WHERE id=?').get(e.id))return;const order=db.prepare('SELECT * FROM orders WHERE id=?').get(e.data.customer_reference);if(!order)throw fail(404,'Unknown order.');settleOrder(order,e.data);db.prepare('INSERT INTO webhook_events VALUES(?,?)').run(e.id,clock())});return json(res,200,{ok:true});
+        }
+        const id=auth(req);if(!id)throw fail(401,'Ingia kwanza.');
+        if(role(id)==='admin')throw fail(403,'Admin account is not a player.');
+        if(path==='/api/payments/packs'&&method==='GET')return json(res,200,{enabled:payments.enabled,packs:Object.values(PACKS)});
+        if(path==='/api/payments/start'&&method==='POST'){
+          if(!payments.enabled)throw fail(503,'Mobile money purchases are disabled.');
+          limited('payment:'+id,4);const d=await body(req),pack=PACKS[d.pack];if(!pack||!/^255[67]\d{8}$/.test(d.phone||'')||!/^[-a-zA-Z0-9]{16,64}$/.test(d.requestId||''))throw fail(400,'Invalid payment request.');
+          const orderId='AC-'+sha(id+':'+d.requestId).slice(0,40);
+          if(db.prepare('SELECT 1 FROM orders WHERE id=?').get(orderId))return json(res,200,{id:orderId,status:db.prepare('SELECT status FROM orders WHERE id=?').get(orderId).status});
+          if(db.prepare("SELECT 1 FROM orders WHERE user_id=? AND status IN ('pending','initiating','unknown')").get(id))throw fail(409,'Reconcile the existing payment first.');
+          db.prepare("INSERT INTO orders(id,user_id,amount,coins,currency,status,created) VALUES(?,?,?,?,?,'initiating',?)").run(orderId,id,pack.amount,pack.coins,'TZS',clock());
+          try{const remote=await payments.deposit(orderId,pack.amount,d.phone);const order=db.prepare('SELECT * FROM orders WHERE id=?').get(orderId);transact(()=>settleOrder(order,remote));}
+          catch{db.prepare("UPDATE orders SET status='unknown' WHERE id=? AND status='initiating'").run(orderId);}
+          return json(res,202,{id:orderId,status:db.prepare('SELECT status FROM orders WHERE id=?').get(orderId).status});
+        }
+        if(path==='/api/payments/status'&&method==='GET'){
+          const order=db.prepare('SELECT * FROM orders WHERE id=? AND user_id=?').get(url.searchParams.get('id'),id);if(!order)throw fail(404,'Order not found.');
+          if(payments.enabled&&!['completed','failed'].includes(order.status)){limited('reconcile:'+id,10);const remote=await payments.lookup(order.id);if(remote)transact(()=>settleOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(order.id),remote))}
+          const updated=db.prepare('SELECT id,status,amount,coins,currency FROM orders WHERE id=?').get(order.id);return json(res,200,updated);
+        }
+        touch(id);
+        if(path==='/api/events'&&method==='GET'){
+          const old=connections.get(id);if(old)old.res.end();
+          res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});
+          res.write('data: '+JSON.stringify(snapshot(id))+'\n\n');
+          connections.set(id,{res});req.on('close',()=>{if(connections.get(id)?.res===res)connections.delete(id)});return;
+        }
+        if(path==='/api/state'&&method==='GET')return json(res,200,snapshot(id));
+        if(path==='/api/leagues'&&method==='GET')return json(res,200,{events:db.prepare('SELECT id,title,mode,opens,closes FROM league_events WHERE closes>? ORDER BY opens LIMIT 30').all(clock())});
+        if(path==='/api/league-ranks'&&method==='GET'){const eventId=url.searchParams.get('id');if(!db.prepare('SELECT 1 FROM league_events WHERE id=?').get(eventId))throw fail(404,'League not found.');return json(res,200,{players:db.prepare("SELECT u.name,SUM(CASE e.rank WHEN 1 THEN CASE WHEN e.reward>0 THEN 20 ELSE 0 END WHEN 2 THEN CASE WHEN e.reward>0 THEN 10 ELSE 0 END WHEN 3 THEN CASE WHEN e.reward>0 THEN 5 ELSE 0 END ELSE 0 END) lp FROM entries e JOIN matches m ON e.match_id=m.id JOIN match_events me ON m.id=me.match_id JOIN users u ON u.id=e.user_id WHERE m.status='done' AND me.event_id=? GROUP BY u.id ORDER BY lp DESC LIMIT 50").all(eventId)})}
+        if(path==='/api/leaderboard'&&method==='GET')return json(res,200,{players:db.prepare('SELECT name,xp,lp FROM users ORDER BY lp DESC,xp DESC LIMIT 50').all()});
+        if(path==='/api/history'&&method==='GET')return json(res,200,{matches:db.prepare('SELECT m.mode,m.created,e.rank,e.reward FROM entries e JOIN matches m ON m.id=e.match_id WHERE user_id=? AND m.status=\'done\' ORDER BY m.created DESC LIMIT 20').all(id)});
+        if(method!=='POST')throw fail(404,'Haipatikani.');
+        limited((path==='/api/input'?'input:':'post:')+id,path==='/api/input'?450:90);
+        const data=await body(req);
+        if(path==='/api/join'){join(id,data.mode,data.eventId||null);return json(res,200,snapshot(id))}
+        if(path==='/api/leave'){leave(id);return json(res,200,snapshot(id))}
+        if(path==='/api/input')return json(res,200,{accepted:applyInput(id,data)});
+        if(path==='/api/daily'){
+          const date=new Date(clock()).toISOString().slice(0,10);transact(()=>credit(id,20,'daily:'+id+':'+date,'Daily bonus'));return json(res,200,snapshot(id));
+        }
+        if(path==='/api/buy'){
+          const item=ITEMS[data.item];if(!item)throw fail(400,'Bidhaa haipo.');
+          transact(()=>{if(!db.prepare('SELECT 1 FROM inventory WHERE user_id=? AND item_id=?').get(id,item.id)){credit(id,-item.price,'buy:'+id+':'+item.id,'Cosmetic: '+item.name);db.prepare('INSERT INTO inventory VALUES(?,?)').run(id,item.id)}});return json(res,200,snapshot(id));
+        }
+        if(path==='/api/equip'){
+          if(data.item!=='default'&&!db.prepare('SELECT 1 FROM inventory WHERE user_id=? AND item_id=?').get(id,data.item))throw fail(403,'Huna bidhaa hii.');
+          db.prepare('UPDATE users SET skin=? WHERE id=?').run(data.item,id);return json(res,200,snapshot(id));
+        }
+        throw fail(404,'Haipatikani.');
+      }
+      if(method!=='GET'&&method!=='HEAD')throw fail(405,'Method not allowed');
+      const relative=path==='/'?'admin.html':decodeURIComponent(path).replace(/^\//,'');
+      const file=resolve(PUBLIC,relative);if(!file.startsWith(PUBLIC+'/')||!existsSync(file)||!statSync(file).isFile())throw fail(404,'Haipatikani.');
+      const bytes=readFileSync(file);res.writeHead(200,{'Content-Type':MIME[extname(file)]||'application/octet-stream','Cache-Control':relative==='index.html'?'no-cache':'public, max-age=300'});res.end(method==='HEAD'?undefined:bytes);
+    }catch(e){if(!e.status)console.error(e);json(res,e.status||500,{error:e.status?e.message:'Tatizo limetokea kwenye server.'})}
+  });
+  const timer=setInterval(()=>{try{tick()}catch(e){console.error('tick error',e)}},fast?25:120);timer.unref();
+  server.on('close',()=>{clearInterval(timer);for(const {res} of connections.values())res.end();db.close()});
+  return {server,db,rooms,close:()=>{for(const {res} of connections.values())res.end();server.close();}};
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const app=createArena();const port=Number(process.env.PORT||3000);app.server.listen(port,'0.0.0.0',()=>console.log('AKILI ARENA listening on port '+port));
+}
