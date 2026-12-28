@@ -35,8 +35,10 @@ namespace AkiliArena.Editor {
                 var target="Assets/Resources/ArenaEndpoint.txt";
                 if(!File.Exists(target)||File.ReadAllText(target)!=endpoint){File.WriteAllText(target,endpoint);AssetDatabase.ImportAsset(target);}
             }
+            var material=AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/ArenaMaterial.mat");
+            if(material==null){var shader=Shader.Find("Standard");if(shader!=null)AssetDatabase.CreateAsset(new Material(shader),"Assets/Resources/ArenaMaterial.mat");}
             var icon=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Brand/arena-logo.png");
-            if(icon!=null)PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Android,new[]{icon});
+            if(icon!=null){var sizes=PlayerSettings.GetIconSizesForTargetGroup(BuildTargetGroup.Android);if(sizes.Length>0){var icons=new Texture2D[sizes.Length];for(int i=0;i<icons.Length;i++)icons[i]=icon;PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Android,icons);}}
             AssetDatabase.SaveAssets();
         }
         // Unity Build Automation pre-export method. It never embeds secrets.

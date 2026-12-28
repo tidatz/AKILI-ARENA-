@@ -15,7 +15,7 @@ namespace AkiliArena {
             var cg=new GameObject("Arena camera");cg.transform.SetParent(transform,false);cam=cg.AddComponent<Camera>();cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=new Color32(87,135,159,255);cam.fieldOfView=63;cam.farClipPlane=500;
             var lg=new GameObject("Arena lighting");lg.transform.SetParent(transform,false);sun=lg.AddComponent<Light>();sun.type=LightType.Directional;sun.intensity=1.35f;sun.shadows=LightShadows.Soft;lg.transform.rotation=Quaternion.Euler(43,-28,0);RenderSettings.ambientLight=new Color(.54f,.58f,.65f);
         }
-        Material Mat(Color c){if(mats.TryGetValue(c,out var m))return m;var shader=Shader.Find("Standard")??Shader.Find("Diffuse");m=new Material(shader){color=c};if(m.HasProperty("_Glossiness"))m.SetFloat("_Glossiness",.45f);mats[c]=m;return m;}
+        Material Mat(Color c){if(mats.TryGetValue(c,out var m))return m;var baseMat=Resources.Load<Material>("ArenaMaterial");var shader=Shader.Find("Standard")??Shader.Find("Diffuse");m=baseMat!=null?new Material(baseMat):new Material(shader);m.color=c;if(m.HasProperty("_Glossiness"))m.SetFloat("_Glossiness",.45f);mats[c]=m;return m;}
         Transform Primitive(Transform parent,PrimitiveType type,string name,Vector3 position,Vector3 scale,Color color){
             var g=GameObject.CreatePrimitive(type);g.name=name;g.transform.SetParent(parent,false);g.transform.localPosition=position;g.transform.localScale=scale;
             g.GetComponent<Renderer>().sharedMaterial=Mat(color);var col=g.GetComponent<Collider>();if(col!=null)Destroy(col);return g.transform;
