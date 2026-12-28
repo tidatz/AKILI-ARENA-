@@ -1,0 +1,16 @@
+# AKILI ARENA — international release readiness
+Target: competitive mind-refresh entertainment, not a government endorsement or gambling product. AC Coins are internal virtual points with no cash-out, transferable value, or real-world prize. Standard matches use existing virtual entry/winner rules; administrators may create friendly institutional events in which nobody pays a coin fee, no coins or global rank points change, and event-local standings reward real participation.
+
+## Institutional session
+1. Admin creates an event in the dashboard, selects a mode, enables Friendly, sets start/end in local device time and invites participants.
+2. Devices select the same event, verify lobby capacity and connectivity, wait for the minimum (boxing 2, racing/sprint 4), play, then view league standings.
+3. Confirm zero wallet delta and no change in global LP. Never promise official agency affiliation.
+
+## Release gates
+- Authoritative server on HTTPS with persistent volume, backup/restore verified and free-tier quotas monitored. Run concurrent cross-device matches, disconnect/reconnect, restart, queue expiry, refund, and latency tests on actual hosting. Free hosting is a closed-alpha budget choice, not an international capacity guarantee.
+- Closed alpha defaults to invitation-only. Offline recovery uses random, hashed, single-use codes. To open public registration, configure approved email sender and verify live delivery, abuse limits, privacy disclosures and recovery. Previous invitation accounts do not automatically have digitally verified email.
+- Account centre supports self-service password change, offline recovery, account data download and automatic deletion of no-payment accounts; requests involving payment records need timely operator review, settlement and lawful retention/deletion decisions. The privacy information page is not a final legally reviewed policy. Approve support contact, retention and data handling before public launch.
+- App Store and Play: use current official review and payments rules. Play-distributed digital virtual currency generally requires Play billing unless an eligible exception applies; iOS likewise has its own in-app purchase rules. Do not activate external Abliner coin purchasing in a store build without explicit eligibility and review. The free launch candidate has real payments disabled. Native store purchase verification, refunds and financial reconciliation remain unimplemented.
+- Test Android and iOS real devices, touch responsiveness, contrast, network resilience, performance and accessibility in both languages. The original vehicle FBX is mobile-oriented; painterly/procedural athletes, animations and environments need final art work and device validation. No claim of photorealism at present.
+- Production-sign with owner-controlled Android keystore; create iOS signing certificates, profiles and device testing using Apple's required account. Do not place signing keys or passwords on public GitHub. Verify target SDK, package IDs and platform policies before submitting.
+- Cloud build version alpha.3 must compile and pass device QA. Set ARENA_RELEASE=1 only when an actual validated HTTPS origin is configured, and configure signing on the cloud target separately. A development APK is never the official distribution.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
@@ -10,15 +11,15 @@ using UnityEngine.EventSystems;
 namespace AkiliArena {
     public class ArenaClient : MonoBehaviour {
         static readonly Color Navy=new Color32(7,18,30,255), Panel=new Color32(15,35,52,245), Accent=new Color32(41,228,192,255), White=new Color32(235,247,250,255), Muted=new Color32(162,188,202,255), Gold=new Color32(250,194,78,255);
-        State state; string endpoint,token,screen="",error=""; bool busy,polling,uiDirty,inputPending;
+        State state; string endpoint,token,screen="",error=""; bool busy,polling,uiDirty,inputPending,english; string registrationId,recoverySecret; LeagueEvent selectedEvent;
         Canvas canvas; RectTransform root,body,top,bottom; Text wallet,status,title,scoreboard,challenger;
         InputField email,password,nickname,urlInput,newPassword,inviteInput; Font font; ArenaWorld world; GameObject loginPanel;
-        float nextPoll, lastSuccess; string lastModeKey="";
+        float nextPoll, lastSuccess; int leaguePage; LeagueEvent[] leagueCache=Array.Empty<LeagueEvent>(); string lastModeKey="";
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)] static void Boot() {
             if(FindFirstObjectByType<ArenaClient>()==null)new GameObject("Akili Arena").AddComponent<ArenaClient>();
         }
         void Awake() {
-            Application.targetFrameRate=60; Screen.sleepTimeout=SleepTimeout.NeverSleep; endpoint=ArenaConfig.Endpoint;
+            english=PlayerPrefs.GetString("ArenaLanguage","sw")=="en";Application.targetFrameRate=60; Screen.sleepTimeout=SleepTimeout.NeverSleep; endpoint=ArenaConfig.Endpoint;
             if(FindFirstObjectByType<EventSystem>()==null)new GameObject("Event System",typeof(EventSystem),typeof(StandaloneInputModule));
             font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var go=new GameObject("Arena Canvas",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
@@ -34,7 +35,7 @@ namespace AkiliArena {
             var go=new GameObject(name,typeof(RectTransform),typeof(Image));go.transform.SetParent(parent,false);var r=go.GetComponent<RectTransform>();r.anchorMin=min;r.anchorMax=max;r.offsetMin=Vector2.zero;r.offsetMax=Vector2.zero;go.GetComponent<Image>().color=bg;return r;
         }
         Text Label(Transform parent,string text,int size,Color c,Vector2 min,Vector2 max,TextAnchor align=TextAnchor.MiddleLeft){
-            var go=new GameObject("Text",typeof(RectTransform),typeof(Text));go.transform.SetParent(parent,false);var r=go.GetComponent<RectTransform>();r.anchorMin=min;r.anchorMax=max;r.offsetMin=Vector2.zero;r.offsetMax=Vector2.zero;var t=go.GetComponent<Text>();t.font=font;t.text=text;t.fontSize=size;t.color=c;t.alignment=align;t.horizontalOverflow=HorizontalWrapMode.Wrap;t.verticalOverflow=VerticalWrapMode.Truncate;t.raycastTarget=false;return t;
+            var go=new GameObject("Text",typeof(RectTransform),typeof(Text));go.transform.SetParent(parent,false);var r=go.GetComponent<RectTransform>();r.anchorMin=min;r.anchorMax=max;r.offsetMin=Vector2.zero;r.offsetMax=Vector2.zero;var t=go.GetComponent<Text>();t.font=font;t.text=T(text);t.fontSize=size;t.color=c;t.alignment=align;t.horizontalOverflow=HorizontalWrapMode.Wrap;t.verticalOverflow=VerticalWrapMode.Truncate;t.raycastTarget=false;return t;
         }
         Button Btn(Transform parent,string text,Vector2 min,Vector2 max,Action act,bool primary=false){
             var r=Block(parent,text,min,max,primary?Accent:Panel);var b=r.gameObject.AddComponent<Button>();b.targetGraphic=r.GetComponent<Image>();
@@ -47,14 +48,46 @@ namespace AkiliArena {
             var content=Label(r,"",24,White,new Vector2(.035f,0),new Vector2(.965f,1));content.supportRichText=false;
             var placeholder=Label(r,hint,24,Muted,new Vector2(.035f,0),new Vector2(.965f,1));field.textComponent=content;field.placeholder=placeholder;field.contentType=type;field.characterLimit=type==InputField.ContentType.Password?128:254;return field;
         }
+        static readonly Dictionary<string,string> English=new Dictionary<string,string>{
+            {"Karibu Arena","Welcome to Arena"},{"Ingia au tengeneza akaunti.","Sign in or create an account."},{"Jina la mchezaji (new account)","Player nickname (new account)"},
+            {"Mwaliko wa QA (usajili)","QA invitation (registration)"},{"Seva salama ya AKILI ARENA","Secure AKILI ARENA server"},{"Ingia","Sign in"},{"Jisajili","Register"},
+            {"Chagua mashindano","Choose your competition"},{"Wachezaji halisi • live • AC Coins","Real players • live • virtual AC Coins"},
+            {"4–8 wachezaji\nChagua alama sahihi, kisha boost.","4–8 players\nMatch the correct symbol, then boost."},
+            {"1v1 • raundi 3\nBlock, dodge na counter.","1v1 • 3 rounds\nBlock, dodge and counter."},
+            {"4–8 wachezaji\nFuata rhythm na stamina.","4–8 players\nFollow rhythm and manage stamina."},
+            {"Ligi","Leagues"},{"Akaunti","Account"},{"Usalama wa akaunti","Account security"},{"Kubadilisha password kutafunga session zote za zamani.","Changing your password closes all previous sessions."},
+            {"Password ya sasa","Current password"},{"Password mpya (12+)","New password (12+)"},{"Badilisha password","Change password"},{"Rudi","Back"},{"Ondoka","Sign out"},
+            {"Ondoka kwenye lobby","Leave lobby"},{"Acha","Leave"},{"Ukiondoka mechi ikiendelea, entry coins hazitarudishwa.","Leaving an active match forfeits the entry coins."},
+            {"Mechi ya kirafiki: ukiondoka, hutapata nafasi kwenye matokeo.","Friendly match: leaving forfeits your result."},{"Rudi mchezoni","Return to match"},{"Thibitisha kuondoka","Confirm leave"},
+            {"Matokeo ya mashindano","Competition results"},{"Rudi Arena","Return to Arena"},{"Nunua","Buy"},{"Vaa","Equip"},{"Ligi za AKILI ARENA","AKILI ARENA leagues"},
+            {"Inapakia...","Loading..."},{"Hakuna ligi kwa sasa.","No leagues right now."},{"Chagua ligi iliyo wazi.","Choose an open league."},
+            {"Msimbo wa kurejesha","Recovery code"},{"Tengeneza msimbo","Generate code"},{"Futa akaunti","Delete account"},{"Akaunti mtandaoni","Account centre"},{"Umesahau password?","Forgot password?"},
+            {"Hifadhi msimbo wako kwa faragha. Utatumika mara moja.","Save your code privately. It can be used only once."},{"Nakili msimbo","Copy code"},
+            {"Thibitisha email","Verify email"},{"Weka msimbo uliotumwa kwenye email yako.","Enter the code sent to your email."},{"Msimbo wa uthibitishaji","Verification code"},{"Thibitisha","Verify"},
+            {"Andika DELETE kuthibitisha","Type DELETE to confirm"},{"Kufuta akaunti kutaondoa coins na taarifa zako. Malipo yaliyopo yanahitaji mapitio.","Deletion removes coins and account data. Existing payment records require review."},
+            {"Hakuna msimbo bado.","No code generated yet."},{"Mtandao unasubiri","Waiting for network"},{"Weka HTTPS server URL halali.","Enter a valid HTTPS server URL."},
+            {"Password iwe na angalau herufi 12.","Password must contain at least 12 characters."},{"Akaunti ya admin hutumia dashboard.","Admins use the web dashboard."},
+            {"Subiri nafasi sahihi.","Wait for the correct opportunity."},{"Password imebadilishwa; session za zamani zimefungwa.","Password changed; previous sessions closed."},
+            {"Weka password mpya tofauti yenye herufi 12 au zaidi.","Choose a different password of at least 12 characters."},{"Jibu la server halikuweza kusomwa.","Could not read server response."},
+            {"Mtandao haupatikani. Jaribu tena.","Network unavailable. Try again."},{"Ingia kwanza.","Sign in first."},{"Coins hazitoshi.","Not enough coins."},
+            {"Lenga ","Target "},{"Subiri gate inayofuata","Wait for the next gate"},{"Hatua inayofuata: ","Next step: "},{"COUNTER sasa!","COUNTER now!"},{"Pumzika","Rest"},{"Soma mpinzani; block na counter.","Read your opponent; block and counter."},
+            {"wachezaji","players"},{"Kuanzia: ","Starting in: "},{"Inasubiri wachezaji ","Waiting for players "},{"Chaguo ","Choice "},
+            {"Kirafiki • bila coins","Friendly • no coins"},{"Msimbo umenakiliwa.","Code copied."},{"Akaunti imefutwa.","Account deleted."},{"Ombi la kufuta linahitaji mapitio ya malipo.","Deletion request is pending financial review."}
+        };
+        string T(string text){return english&&text!=null&&English.TryGetValue(text,out string translated)?translated:text;}
+        void ToggleLanguage(){english=!english;PlayerPrefs.SetString("ArenaLanguage",english?"en":"sw");PlayerPrefs.Save();Render(screen);}
+        void OpenAccountCentre(){var target=string.IsNullOrEmpty(ArenaConfig.Endpoint)?(screen=="login"&&urlInput!=null?urlInput.text.Trim().TrimEnd('/'):endpoint):ArenaConfig.Endpoint;
+            if(!ArenaConfig.IsAllowed(target)){error="Weka HTTPS server URL halali.";uiDirty=true;return;}Application.OpenURL(target+"/account.html");
+        }
         void OnApplicationPause(bool paused){if(!paused){nextPoll=0;lastSuccess=-1000;uiDirty=true;}}
         void Clear() {foreach(Transform child in root){child.gameObject.SetActive(false);Destroy(child.gameObject);} }
         void Render(string page) {
-            screen=page;Clear();wallet=null;status=null;scoreboard=null;challenger=null;
+            if(page!="recovery")recoverySecret=null;screen=page;Clear();wallet=null;status=null;scoreboard=null;challenger=null;
             bool match=page=="match";world.SetVisible(match);
             var bg=Block(root,"Backdrop",Vector2.zero,Vector2.one,match?new Color(0,0,0,0):Navy);bg.GetComponent<Image>().raycastTarget=false;
             top=Block(root,"Top bar",new Vector2(0,.875f),Vector2.one,Panel);
-            Label(top,"AKILI ARENA",32,Accent,new Vector2(.035f,0),new Vector2(.4f,1));
+            Label(top,"AKILI ARENA",32,Accent,new Vector2(.035f,0),new Vector2(.35f,1));
+            if(page=="login"||page=="home")Btn(top,english?"SW":"EN",new Vector2(.35f,.15f),new Vector2(.45f,.85f),ToggleLanguage);
             wallet=Label(top,"",23,Gold,new Vector2(.48f,0),new Vector2(.97f,1),TextAnchor.MiddleRight);
             status=Label(root,error,20,Muted,new Vector2(.035f,.01f),new Vector2(.965f,.07f),TextAnchor.MiddleCenter);
             if(page=="login"){
@@ -69,6 +102,13 @@ namespace AkiliArena {
                 else{urlInput=null;Label(body,"Seva salama ya AKILI ARENA",20,Muted,new Vector2(.06f,.22f),new Vector2(.94f,.31f));}
                 Btn(body,"Ingia",new Vector2(.06f,.07f),new Vector2(.47f,.21f),()=>AccessAccount(false),true);
                 Btn(body,"Jisajili",new Vector2(.53f,.07f),new Vector2(.94f,.21f),()=>AccessAccount(true));
+                Btn(root,"Umesahau password?",new Vector2(.35f,.071f),new Vector2(.65f,.14f),OpenAccountCentre);
+            }else if(page=="verify"){
+                body=Block(root,"Verify email",new Vector2(.22f,.16f),new Vector2(.78f,.83f),Panel);
+                Label(body,"Thibitisha email",34,White,new Vector2(.06f,.80f),new Vector2(.94f,.98f));Label(body,"Weka msimbo uliotumwa kwenye email yako.",21,Muted,new Vector2(.06f,.64f),new Vector2(.94f,.80f));
+                inviteInput=Field(body,"Msimbo wa uthibitishaji",new Vector2(.06f,.42f),new Vector2(.94f,.59f),InputField.ContentType.Password);
+                Btn(body,"Thibitisha",new Vector2(.06f,.22f),new Vector2(.94f,.37f),VerifyEmail,true);
+                Btn(body,"Rudi",new Vector2(.20f,.04f),new Vector2(.80f,.17f),()=>{registrationId=null;Render("login");});
             }else if(page=="home"){
                 Label(root,"Chagua mashindano",36,White,new Vector2(.04f,.75f),new Vector2(.96f,.86f));
                 Label(root,"Wachezaji halisi • live • AC Coins",21,Muted,new Vector2(.04f,.70f),new Vector2(.96f,.75f));
@@ -78,16 +118,43 @@ namespace AkiliArena {
                 Btn(root,"Daily reward",new Vector2(.04f,.10f),new Vector2(.21f,.21f),()=>Post("daily","{}"));
                 Btn(root,"Cosmetics",new Vector2(.23f,.10f),new Vector2(.40f,.21f),()=>Render("shop"));
                 Btn(root,"Leaderboard",new Vector2(.42f,.10f),new Vector2(.59f,.21f),()=>{Render("leaderboard");StartCoroutine(LoadRanks());});
-                Btn(root,"Ligi",new Vector2(.61f,.10f),new Vector2(.78f,.21f),()=>{Render("leagues");StartCoroutine(LoadLeagues());});
+                Btn(root,"Ligi",new Vector2(.61f,.10f),new Vector2(.78f,.21f),()=>{leaguePage=0;Render("leagues");StartCoroutine(LoadLeagues());});
                 Btn(root,"Akaunti",new Vector2(.80f,.10f),new Vector2(.96f,.21f),()=>Render("account"));
             }else if(page=="account"){
+                body=Block(root,"Account",new Vector2(.16f,.13f),new Vector2(.84f,.83f),Panel);
+                Label(body,"Usalama wa akaunti",34,White,new Vector2(.05f,.81f),new Vector2(.95f,.98f));
+                Label(body,state?.user?.name??"",24,Muted,new Vector2(.05f,.70f),new Vector2(.95f,.81f));
+                Btn(body,"Badilisha password",new Vector2(.05f,.51f),new Vector2(.47f,.67f),()=>Render("password"));
+                Btn(body,"Msimbo wa kurejesha",new Vector2(.53f,.51f),new Vector2(.95f,.67f),()=>Render("recovery"));
+                Btn(body,"Akaunti mtandaoni",new Vector2(.05f,.32f),new Vector2(.47f,.48f),OpenAccountCentre);
+                Btn(body,"Futa akaunti",new Vector2(.53f,.32f),new Vector2(.95f,.48f),()=>Render("delete"));
+                Btn(body,"Rudi",new Vector2(.05f,.09f),new Vector2(.47f,.24f),()=>Render("home"));
+                Btn(body,"Ondoka",new Vector2(.53f,.09f),new Vector2(.95f,.24f),Logout);
+            }else if(page=="recovery"){
+                body=Block(root,"Recovery",new Vector2(.17f,.13f),new Vector2(.83f,.83f),Panel);
+                Label(body,"Msimbo wa kurejesha",34,White,new Vector2(.05f,.84f),new Vector2(.95f,.98f));
+                Label(body,"Hifadhi msimbo wako kwa faragha. Utatumika mara moja.",20,Muted,new Vector2(.05f,.69f),new Vector2(.95f,.83f));
+                password=Field(body,"Password ya sasa",new Vector2(.05f,.54f),new Vector2(.95f,.67f),InputField.ContentType.Password);
+                Btn(body,"Tengeneza msimbo",new Vector2(.05f,.36f),new Vector2(.95f,.51f),GenerateRecovery,true);
+                scoreboard=Label(body,recoverySecret??"Hakuna msimbo bado.",22,Gold,new Vector2(.05f,.21f),new Vector2(.95f,.35f),TextAnchor.MiddleCenter);
+                Btn(body,"Nakili msimbo",new Vector2(.05f,.04f),new Vector2(.49f,.18f),()=>{if(!string.IsNullOrEmpty(recoverySecret)){GUIUtility.systemCopyBuffer=recoverySecret;error="Msimbo umenakiliwa.";uiDirty=true;}});
+                Btn(body,"Rudi",new Vector2(.51f,.04f),new Vector2(.95f,.18f),()=>Render("account"));
+            }else if(page=="delete"){
+                body=Block(root,"Delete",new Vector2(.17f,.13f),new Vector2(.83f,.83f),Panel);
+                Label(body,"Futa akaunti",34,White,new Vector2(.05f,.84f),new Vector2(.95f,.98f));
+                Label(body,"Kufuta akaunti kutaondoa coins na taarifa zako. Malipo yaliyopo yanahitaji mapitio.",21,Gold,new Vector2(.05f,.64f),new Vector2(.95f,.83f));
+                password=Field(body,"Password ya sasa",new Vector2(.05f,.47f),new Vector2(.95f,.62f),InputField.ContentType.Password);
+                inviteInput=Field(body,"Andika DELETE kuthibitisha",new Vector2(.05f,.30f),new Vector2(.95f,.45f));
+                Btn(body,"Rudi",new Vector2(.05f,.08f),new Vector2(.48f,.24f),()=>Render("account"));
+                Btn(body,"Futa akaunti",new Vector2(.52f,.08f),new Vector2(.95f,.24f),DeletePlayer);
+            }else if(page=="password"){
                 body=Block(root,"Account security",new Vector2(.22f,.13f),new Vector2(.78f,.83f),Panel);
                 Label(body,"Usalama wa akaunti",34,White,new Vector2(.06f,.82f),new Vector2(.94f,.98f));
                 Label(body,"Kubadilisha password kutafunga session zote za zamani.",19,Muted,new Vector2(.06f,.68f),new Vector2(.94f,.81f));
                 password=Field(body,"Password ya sasa",new Vector2(.06f,.53f),new Vector2(.94f,.66f),InputField.ContentType.Password);
                 newPassword=Field(body,"Password mpya (12+)",new Vector2(.06f,.37f),new Vector2(.94f,.50f),InputField.ContentType.Password);
                 Btn(body,"Badilisha password",new Vector2(.06f,.20f),new Vector2(.94f,.34f),ChangePassword,true);
-                Btn(body,"Rudi",new Vector2(.06f,.04f),new Vector2(.47f,.16f),()=>Render("home"));
+                Btn(body,"Rudi",new Vector2(.06f,.04f),new Vector2(.47f,.16f),()=>Render("account"));
                 Btn(body,"Ondoka",new Vector2(.53f,.04f),new Vector2(.94f,.16f),Logout);
             }else if(page=="lobby"){
                 Label(root,ModeName(state?.room?.mode),38,White,new Vector2(.08f,.73f),new Vector2(.92f,.85f),TextAnchor.MiddleCenter);
@@ -101,7 +168,7 @@ namespace AkiliArena {
                 Btn(root,"Acha",new Vector2(.86f,.76f),new Vector2(.98f,.85f),()=>Render("confirmLeave"));
                 var mode=state.room.mode;
                 if(mode=="racing"){
-                    for(int i=0;i<3;i++){int choice=i;Btn(bottom,"Chaguo "+(i+1),new Vector2(i*.20f,0),new Vector2((i+1)*.20f-.01f,1),()=>{var g=state?.room?.challenge;if(g!=null)Input(JsonUtility.ToJson(new GateAction{action="gate",value=choice,challengeId=g.id,roomId=state.room.id,requestId=Guid.NewGuid().ToString("N")}));});}
+                    for(int i=0;i<3;i++){int choice=i;Btn(bottom,T("Chaguo ")+(i+1),new Vector2(i*.20f,0),new Vector2((i+1)*.20f-.01f,1),()=>{var g=state?.room?.challenge;if(g!=null)Input(JsonUtility.ToJson(new GateAction{action="gate",value=choice,challengeId=g.id,roomId=state.room.id,requestId=Guid.NewGuid().ToString("N")}));});}
                     Btn(bottom,"BOOST",new Vector2(.61f,0),new Vector2(.80f,1),()=>ActionInput("boost"),true);
                     Btn(bottom,"BRAKE",new Vector2(.81f,0),new Vector2(1,1),()=>ActionInput("brake"));
                 }else if(mode=="boxing"){
@@ -113,7 +180,7 @@ namespace AkiliArena {
                     Btn(bottom,"BOOST",new Vector2(.68f,0),Vector2.one,()=>ActionInput("boost"),true);
                 }
             }else if(page=="confirmLeave"){
-                Label(root,"Ukiondoka mechi ikiendelea, entry coins hazitarudishwa.",27,White,new Vector2(.1f,.48f),new Vector2(.9f,.73f),TextAnchor.MiddleCenter);
+                Label(root,state?.room?.friendly==true?"Mechi ya kirafiki: ukiondoka, hutapata nafasi kwenye matokeo.":"Ukiondoka mechi ikiendelea, entry coins hazitarudishwa.",27,White,new Vector2(.1f,.48f),new Vector2(.9f,.73f),TextAnchor.MiddleCenter);
                 Btn(root,"Rudi mchezoni",new Vector2(.10f,.28f),new Vector2(.48f,.42f),()=>Render("match"),true);
                 Btn(root,"Thibitisha kuondoka",new Vector2(.52f,.28f),new Vector2(.90f,.42f),()=>{Render("match");Post("leave","{}");});
             }else if(page=="results"){
@@ -130,7 +197,13 @@ namespace AkiliArena {
             }else if(page=="leagues"){
                 Label(root,"Ligi za AKILI ARENA",34,White,new Vector2(.08f,.76f),new Vector2(.92f,.85f));
                 scoreboard=Label(root,"Inapakia...",23,Muted,new Vector2(.08f,.69f),new Vector2(.92f,.75f));
-                Btn(root,"Rudi",new Vector2(.30f,.10f),new Vector2(.70f,.20f),()=>Render("home"));
+                Btn(root,"Rudi",new Vector2(.35f,.10f),new Vector2(.65f,.20f),()=>Render("home"));
+                Btn(root,"PREV",new Vector2(.08f,.10f),new Vector2(.27f,.20f),()=>{if(leaguePage>0){leaguePage--;Render("leagues");ShowLeaguePage();}});
+                Btn(root,"NEXT",new Vector2(.73f,.10f),new Vector2(.92f,.20f),()=>{if((leaguePage+1)*4<leagueCache.Length){leaguePage++;Render("leagues");ShowLeaguePage();}});
+            }else if(page=="leagueRanks"){
+                Label(root,selectedEvent?.title??"League",34,White,new Vector2(.08f,.75f),new Vector2(.92f,.85f),TextAnchor.MiddleCenter);
+                scoreboard=Label(root,"Inapakia...",25,White,new Vector2(.16f,.25f),new Vector2(.84f,.71f),TextAnchor.MiddleCenter);
+                Btn(root,"Rudi",new Vector2(.30f,.10f),new Vector2(.70f,.22f),()=>{Render("leagues");ShowLeaguePage();});
             }else if(page=="leaderboard"){
                 Label(root,"League Leaderboard",34,White,new Vector2(.10f,.74f),new Vector2(.90f,.86f),TextAnchor.MiddleCenter);
                 scoreboard=Label(root,"Inapakia...",24,White,new Vector2(.16f,.25f),new Vector2(.84f,.72f),TextAnchor.MiddleCenter);
@@ -150,20 +223,34 @@ namespace AkiliArena {
             if(!ArenaConfig.IsAllowed(endpoint)){error="Weka HTTPS server URL halali.";uiDirty=true;return;}
             var data=new Access{name=nickname.text.Trim(),email=email.text.Trim(),password=password.text,invite=create?inviteInput?.text.Trim():null};
             if(data.password.Length<12){error="Password iwe na angalau herufi 12.";uiDirty=true;return;}
-            password.text="";if(inviteInput!=null)inviteInput.text="";busy=true;StartCoroutine(Request(create?"register":"login",JsonUtility.ToJson(data),result=>{var s=JsonUtility.FromJson<State>(result);if(string.IsNullOrEmpty(s.token)){error="Akaunti ya admin hutumia dashboard.";return;}token=s.token;Accept(s);Render("home");},()=>busy=false));
+            password.text="";if(inviteInput!=null)inviteInput.text="";busy=true;StartCoroutine(Request(create?"register":"login",JsonUtility.ToJson(data),result=>{var s=JsonUtility.FromJson<State>(result);if(s!=null&&s.verificationRequired&&!string.IsNullOrEmpty(s.registrationId)){registrationId=s.registrationId;Render("verify");return;}if(s==null||string.IsNullOrEmpty(s.token)){error="Akaunti ya admin hutumia dashboard.";return;}token=s.token;Accept(s);Render("home");},()=>busy=false));
+        }
+        void VerifyEmail(){
+            if(string.IsNullOrEmpty(registrationId)||inviteInput==null)return;
+            var data=new VerifyAccount{registrationId=registrationId,code=inviteInput.text.Trim()};inviteInput.text="";busy=true;
+            StartCoroutine(Request("account/verify",JsonUtility.ToJson(data),raw=>{var s=JsonUtility.FromJson<State>(raw);if(s==null||string.IsNullOrEmpty(s.token))throw new Exception("Verification failed");registrationId=null;token=s.token;Accept(s);Render("home");},()=>busy=false));
+        }
+        void GenerateRecovery(){
+            if(password==null)return;var data=new RecoveryGenerate{password=password.text};password.text="";busy=true;
+            StartCoroutine(Request("account/recovery/generate",JsonUtility.ToJson(data),raw=>{var result=JsonUtility.FromJson<RecoveryResult>(raw);if(result==null||string.IsNullOrEmpty(result.code))throw new Exception("Invalid recovery response");recoverySecret=result.code;if(screen=="recovery"&&scoreboard!=null)scoreboard.text=recoverySecret;},()=>busy=false));
+        }
+        void DeletePlayer(){
+            if(password==null||inviteInput==null)return;var data=new DeleteAccount{password=password.text,confirmation=inviteInput.text.Trim()};password.text="";inviteInput.text="";
+            if(data.confirmation!="DELETE"){error="Andika DELETE kuthibitisha";uiDirty=true;return;}
+            busy=true;StartCoroutine(Request("account/delete",JsonUtility.ToJson(data),raw=>{var result=JsonUtility.FromJson<DeleteResult>(raw);if(result==null||(!result.deleted&&!result.review))throw new Exception("Invalid deletion response");token="";state=null;error=result.deleted?"Akaunti imefutwa.":"Ombi la kufuta linahitaji mapitio ya malipo.";Render("login");},()=>busy=false));
         }
         void Accept(State s){if(s?.user==null||state!=null&&s.serverTime<state.serverTime)return;state=s;lastSuccess=Time.unscaledTime;error="";uiDirty=true;}
         void Refresh(){
             if(wallet!=null&&state?.user!=null)wallet.text=state.user.name+"  |  "+state.user.coins+" AC  |  "+state.user.league;
-            if(status!=null)status.text=error;
+            if(status!=null)status.text=T(error);
             if(state==null||string.IsNullOrEmpty(token))return;
             var r=state.room;
             string desired=r==null?"home":r.status=="done"?"results":r.status=="active"?"match":"lobby";
-            if(screen=="login"||screen=="confirmLeave"&&desired=="match"||r==null&&(screen=="shop"||screen=="leaderboard"||screen=="leagues"||screen=="account"))return;
+            if(screen=="login"||screen=="confirmLeave"&&desired=="match"||r==null&&(screen=="shop"||screen=="leaderboard"||screen=="leagues"||screen=="leagueRanks"||screen=="account"||screen=="password"||screen=="delete"||screen=="recovery"))return;
             if(screen!=desired){Render(desired);return;}
             if(r==null)return;
             if(r.players==null)return;
-            if(screen=="lobby"&&scoreboard!=null)scoreboard.text=r.players.Length+" / "+r.max+" wachezaji\n"+(r.status=="countdown"?"Kuanzia: "+Math.Max(0,(r.startAt-state.serverTime+999)/1000)+"s":"Inasubiri wachezaji "+r.min+"+")+"\n\n"+string.Join("  •  ",r.players.Select(p=>p.name));
+            if(screen=="lobby"&&scoreboard!=null)scoreboard.text=r.players.Length+" / "+r.max+" "+T("wachezaji")+"\n"+(r.friendly?T("Kirafiki • bila coins")+"\n":"")+(r.status=="countdown"?T("Kuanzia: ")+Math.Max(0,(r.startAt-state.serverTime+999)/1000)+"s":T("Inasubiri wachezaji ")+r.min+"+")+"\n\n"+string.Join("  •  ",r.players.Select(p=>p.name));
             if(screen=="results"&&scoreboard!=null&&r.results!=null)scoreboard.text=string.Join("\n",r.results.Select(p=>"#"+p.rank+"   "+p.name+"   +"+p.reward+" AC"+(p.forfeit?"  (forfeit)":!p.eligible?"  (inactive)":"")));
             if(screen=="match"){
                 var self=r.players.FirstOrDefault(p=>p.id==state.user.id);
@@ -171,9 +258,9 @@ namespace AkiliArena {
                 world.Apply(r,state.user.id);
                 if(scoreboard!=null)scoreboard.text=ModeName(r.mode)+"\n"+(self.forfeit?"FORFEIT\n":"")+"Focus "+self.focus+"%  |  Stamina "+self.stamina+"%\n"+(r.mode=="boxing"?"Health "+self.health+"%  |  R"+r.round+" "+r.phase:"Distance "+Mathf.RoundToInt(self.progress)+" / "+r.distance+"m")+"\n"+string.Join("\n",r.players.OrderByDescending(p=>r.mode=="boxing"?p.score:p.progress).Take(6).Select(p=>p.name+"  "+(r.mode=="boxing"?p.score:p.progress).ToString("0")));
                 if(challenger!=null){
-                    if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?"Lenga "+g.target+"     1: "+g.choices[0]+"   2: "+g.choices[1]+"   3: "+g.choices[2]:"Subiri gate inayofuata";}
-                    else if(r.mode=="sprint"&&r.pattern?.Length>0)challenger.text="Hatua inayofuata: "+r.pattern[self.stepIndex%r.pattern.Length];
-                    else challenger.text=self.counter?"COUNTER sasa!":r.phase=="rest"?"Pumzika":"Soma mpinzani; block na counter.";
+                    if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?T("Lenga ")+g.target+"     1: "+g.choices[0]+"   2: "+g.choices[1]+"   3: "+g.choices[2]:T("Subiri gate inayofuata");}
+                    else if(r.mode=="sprint"&&r.pattern?.Length>0)challenger.text=T("Hatua inayofuata: ")+r.pattern[self.stepIndex%r.pattern.Length];
+                    else challenger.text=self.counter?T("COUNTER sasa!"):r.phase=="rest"?T("Pumzika"):T("Soma mpinzani; block na counter.");
                 }
             }
         }
@@ -197,8 +284,20 @@ namespace AkiliArena {
             },()=>busy=false));
         }
         IEnumerator LoadLeagues(){yield return Request("leagues",null,raw=>{
-            var leagues=JsonUtility.FromJson<Leagues>(raw);if(screen!="leagues")return;var events=leagues.events??Array.Empty<LeagueEvent>();scoreboard.text=events.Length==0?"Hakuna ligi kwa sasa.":"Chagua ligi iliyo wazi.";
-            for(int i=0;i<Mathf.Min(4,events.Length);i++){var e=events[i];float y=.57f-i*.105f;var when=DateTimeOffset.FromUnixTimeMilliseconds(e.opens).ToLocalTime().ToString("dd MMM HH:mm");Label(root,e.title+"  •  "+ModeName(e.mode)+"  •  "+when,22,White,new Vector2(.08f,y),new Vector2(.69f,y+.09f));var button=Btn(root,"JOIN",new Vector2(.73f,y),new Vector2(.92f,y+.09f),()=>Post("join",JsonUtility.ToJson(new Join{mode=e.mode,eventId=e.id})),true);button.interactable=state!=null&&state.serverTime>=e.opens&&state.serverTime<e.closes;}
+            var leagues=JsonUtility.FromJson<Leagues>(raw);if(screen!="leagues")return;leagueCache=leagues?.events??Array.Empty<LeagueEvent>();ShowLeaguePage();
+        },()=>{});}
+        void ShowLeaguePage(){
+            if(screen!="leagues"||scoreboard==null)return;scoreboard.text=leagueCache.Length==0?T("Hakuna ligi kwa sasa."):T("Chagua ligi iliyo wazi.")+"   "+(leaguePage+1)+"/"+Math.Max(1,(leagueCache.Length+3)/4);
+            var events=leagueCache.Skip(leaguePage*4).Take(4).ToArray();
+            for(int i=0;i<events.Length;i++){var e=events[i];float y=.57f-i*.105f;var when=DateTimeOffset.FromUnixTimeMilliseconds(e.opens).ToLocalTime().ToString("dd MMM HH:mm");
+                Label(root,e.title+"  •  "+ModeName(e.mode)+"  •  "+when+(e.friendly!=0?"  •  "+T("Kirafiki • bila coins"):""),19,White,new Vector2(.06f,y),new Vector2(.65f,y+.09f));
+                var button=Btn(root,"JOIN",new Vector2(.67f,y),new Vector2(.80f,y+.09f),()=>Post("join",JsonUtility.ToJson(new Join{mode=e.mode,eventId=e.id})),true);
+                button.interactable=state!=null&&state.serverTime>=e.opens&&state.serverTime<e.closes;
+                Btn(root,"RANK",new Vector2(.82f,y),new Vector2(.95f,y+.09f),()=>{selectedEvent=e;Render("leagueRanks");StartCoroutine(LoadEventRanks(e));});
+            }
+        }
+        IEnumerator LoadEventRanks(LeagueEvent e){yield return Request("league-ranks?id="+UnityWebRequest.EscapeURL(e.id),null,raw=>{
+            var ranks=JsonUtility.FromJson<Rankings>(raw);if(screen=="leagueRanks"&&selectedEvent?.id==e.id&&scoreboard!=null)scoreboard.text=string.Join("\n",(ranks?.players??Array.Empty<Profile>()).Take(8).Select((p,i)=>"#"+(i+1)+"  "+p.name+"   "+p.lp+" pts"));
         },()=>{});}
         IEnumerator LoadRanks(){yield return Request("leaderboard",null,raw=>{var ranks=JsonUtility.FromJson<Rankings>(raw);if(screen=="leaderboard"&&scoreboard!=null)scoreboard.text=string.Join("\n",(ranks.players??Array.Empty<Profile>()).Take(8).Select((p,i)=>"#"+(i+1)+"  "+p.name+"   "+p.lp+" LP"));},()=>{});}
         void Logout(){busy=true;StartCoroutine(Request("logout","{}",_=>{token="";state=null;Render("login");},()=>busy=false));}

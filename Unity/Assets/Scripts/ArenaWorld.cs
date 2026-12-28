@@ -9,6 +9,8 @@ namespace AkiliArena {
         readonly Dictionary<string,Actor> actors=new Dictionary<string,Actor>();
         readonly Dictionary<Color,Material> mats=new Dictionary<Color,Material>();
         readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
+        readonly Dictionary<bool,Material> trackMats=new Dictionary<bool,Material>();
+        readonly List<Texture2D> surfaceTextures=new List<Texture2D>();
         Camera cam; Light sun; Transform stage; string mode="",roomId="",selfId; Room state; float cameraZ;
         readonly Color road=new Color32(40,49,58,255), grass=new Color32(39,91,79,255), teal=new Color32(37,221,192,255), gold=new Color32(235,177,60,255), white=new Color32(236,241,247,255);
         public void SetVisible(bool show){gameObject.SetActive(show);}
@@ -47,10 +49,21 @@ namespace AkiliArena {
             if(stage!=null){stage.gameObject.SetActive(false);Destroy(stage.gameObject);}actors.Clear();cameraZ=0;mode=r.mode;roomId=r.id;stage=new GameObject("Live "+mode).transform;stage.SetParent(transform,false);
             if(mode=="boxing")BoxingStage();else TrackStage(r.mode=="racing",r.distance);
         }
+        Material TrackMaterial(bool racing,float width,float length){
+            if(trackMats.TryGetValue(racing,out var found))return found;
+            var material=new Material(Mat(racing?road:new Color32(151,72,52,255)));material.color=Color.white;
+            var texture=new Texture2D(128,128,TextureFormat.RGB24,true);texture.name=racing?"Original asphalt surface":"Original running track surface";texture.wrapMode=TextureWrapMode.Repeat;texture.filterMode=FilterMode.Trilinear;
+            var pixels=new Color32[128*128];var rng=new System.Random(racing?221:228);Color32 baseTone=racing?new Color32(65,71,77,255):new Color32(150,73,54,255);
+            for(int i=0;i<pixels.Length;i++){int n=rng.Next(-15,16);pixels[i]=new Color32((byte)Mathf.Clamp(baseTone.r+n,0,255),(byte)Mathf.Clamp(baseTone.g+n,0,255),(byte)Mathf.Clamp(baseTone.b+n,0,255),255);}
+            texture.SetPixels32(pixels);texture.Apply(true,true);surfaceTextures.Add(texture);material.mainTexture=texture;material.mainTextureScale=new Vector2(width/2,length/2);
+            if(material.HasProperty("_Glossiness"))material.SetFloat("_Glossiness",racing ? .16f : .07f);
+            trackMats[racing]=material;return material;
+        }
         void TrackStage(bool racing,int distance){
             float width=racing?28:19;float length=Mathf.Max(220,distance+55);
             Cube(stage,"Ground",new Vector3(0,-.22f,length/2),new Vector3(145,.4f,length+70),grass);
-            Cube(stage,"Track",new Vector3(0,.02f,length/2),new Vector3(width,.12f,length),racing?road:new Color32(151,72,52,255));
+            var track=Cube(stage,"Track",new Vector3(0,.02f,length/2),new Vector3(width,.12f,length),racing?road:new Color32(151,72,52,255));track.GetComponent<Renderer>().sharedMaterial=TrackMaterial(racing,width,length);
+            RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogColor=new Color32(87,135,159,255);RenderSettings.fogStartDistance=90;RenderSettings.fogEndDistance=260;
             int lanes=8;for(int i=0;i<=lanes;i++){float x=-width/2+i*width/lanes;Cube(stage,"Lane marking",new Vector3(x,.10f,length/2),new Vector3(.10f,.02f,length),white);}
             for(int i=0;i<lanes;i++)Cube(stage,"Finish stripe",new Vector3(-width/2+(i+.5f)*width/lanes,.11f,distance),new Vector3(width/lanes,.03f,1.5f),i%2==0?white:road);
             for(int side=-1;side<=1;side+=2){
@@ -64,6 +77,7 @@ namespace AkiliArena {
             foreach(int side in new[]{-1,1})Cube(stage,"Gantry support",new Vector3(side*(width/2+1.4f),3.5f,distance),new Vector3(.7f,7,.7f),road);
         }
         void BoxingStage(){
+            RenderSettings.fog=false;
             Cube(stage,"Arena floor",new Vector3(0,-.25f,0),new Vector3(30,.5f,30),road);
             Cube(stage,"Ring platform",new Vector3(0,.3f,0),new Vector3(11,.6f,11),new Color32(24,79,101,255));
             for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2)Cube(stage,"Ring corner",new Vector3(i*5.2f,1.55f,j*5.2f),new Vector3(.35f,2.5f,.35f),i==j?teal:gold);
@@ -72,8 +86,25 @@ namespace AkiliArena {
             cam.transform.position=new Vector3(0,7.2f,-11.5f);cam.transform.LookAt(new Vector3(0,1.3f,0));
         }
         Color Skin(Athlete p,int index){if(p.skin=="gold")return gold;if(p.skin=="ember")return new Color32(221,67,73,255);if(p.skin=="ocean")return new Color32(45,129,231,255);return index%2==0?teal:new Color32(224,122,71,255);}
+        bool AddImportedShell(Transform root,Color paint){
+            var prefab=Resources.Load<GameObject>("ArenaCarShell");if(prefab==null)return false;
+            var shell=Instantiate(prefab,root,false);shell.name="Original sculpted vehicle shell";
+            var renderers=shell.GetComponentsInChildren<MeshRenderer>();if(renderers.Length==0){shell.SetActive(false);Destroy(shell);return false;}
+            Bounds bounds=renderers[0].bounds;foreach(var r in renderers)bounds.Encapsulate(r.bounds);
+            if(bounds.size.z<=0.001f||bounds.size.z<bounds.size.x*1.4f||bounds.size.y>bounds.size.z){shell.SetActive(false);Destroy(shell);return false;}
+            foreach(var r in renderers){
+                var materials=r.sharedMaterials;for(int i=0;i<materials.Length;i++)if(materials[i]!=null&&materials[i].name.IndexOf("ArenaPaint",StringComparison.OrdinalIgnoreCase)>=0)materials[i]=Mat(paint);r.sharedMaterials=materials;
+            }
+            var parts=shell.GetComponentsInChildren<Transform>();Transform front=null,back=null;
+            foreach(var part in parts){if(part.name.StartsWith("LightStrip",StringComparison.Ordinal))front=part;if(part.name.StartsWith("TailLight",StringComparison.Ordinal))back=part;}
+            if(front!=null&&back!=null&&root.InverseTransformPoint(front.position).z<root.InverseTransformPoint(back.position).z)shell.transform.localRotation=Quaternion.Euler(0,180,0)*shell.transform.localRotation;
+            float scale=3.72f/bounds.size.z;shell.transform.localScale*=scale;
+            return true;
+        }
         Actor Car(Athlete p,int i){
             var root=new GameObject(p.name);root.transform.SetParent(stage,false);var c=Skin(p,i);
+            var dark=new Color32(18,23,28,255);var metal=new Color32(174,184,190,255);
+            if(!AddImportedShell(root.transform,c)){
             Loft(root.transform,"Sculpted sport body","AA_body",new[]{
                 new Vector4(-1.86f,.60f,.25f,.68f),new Vector4(-1.64f,.85f,.21f,.88f),new Vector4(-1.08f,.91f,.19f,.88f),
                 new Vector4(-.30f,.83f,.18f,.83f),new Vector4(.54f,.84f,.18f,.78f),new Vector4(1.20f,.86f,.20f,.67f),
@@ -82,7 +113,6 @@ namespace AkiliArena {
                 new Vector4(-1.25f,.57f,.68f,.78f),new Vector4(-.81f,.63f,.73f,1.16f),new Vector4(-.40f,.61f,.75f,1.27f),
                 new Vector4(.12f,.59f,.74f,1.23f),new Vector4(.77f,.61f,.64f,.78f)},new Color32(21,42,58,255));
             Loft(root.transform,"Roof spine","AA_roof",new[]{new Vector4(-.80f,.38f,1.09f,1.16f),new Vector4(-.38f,.43f,1.19f,1.29f),new Vector4(.10f,.40f,1.17f,1.25f),new Vector4(.30f,.30f,1.05f,1.12f)},c);
-            var dark=new Color32(18,23,28,255);var metal=new Color32(174,184,190,255);
             Cube(root.transform,"Front splitter",new Vector3(0,.23f,1.52f),new Vector3(1.50f,.08f,.47f),dark);
             Cube(root.transform,"Rear diffuser",new Vector3(0,.23f,-1.64f),new Vector3(1.54f,.11f,.32f),dark);
             Cube(root.transform,"Rear wing",new Vector3(0,.98f,-1.60f),new Vector3(1.54f,.075f,.42f),dark);
@@ -92,6 +122,7 @@ namespace AkiliArena {
                 var lamp=Primitive(root.transform,PrimitiveType.Sphere,"LED headlight",new Vector3(n*.53f,.49f,1.61f),new Vector3(.43f,.11f,.23f),white);lamp.localRotation=Quaternion.Euler(0,n*-14,0);
                 Cube(root.transform,"Tail LED",new Vector3(n*.54f,.56f,-1.70f),new Vector3(.46f,.09f,.13f),new Color32(255,54,48,255));
                 Cube(root.transform,"Side sill",new Vector3(n*.80f,.22f,0),new Vector3(.10f,.13f,1.36f),dark);
+            }
             }
             var wheels=new List<Transform>();
             for(int side=-1;side<=1;side+=2)for(int end=-1;end<=1;end+=2){
@@ -159,6 +190,6 @@ namespace AkiliArena {
                 cam.transform.position=Vector3.Lerp(cam.transform.position,desired,Mathf.Clamp01(dt*5));cam.transform.LookAt(new Vector3(x*.20f,1.5f,cameraZ+13));
             }
         }
-        void OnDestroy(){foreach(var m in mats.Values)Destroy(m);foreach(var mesh in meshes.Values)Destroy(mesh);}
+        void OnDestroy(){foreach(var m in mats.Values)Destroy(m);foreach(var mesh in meshes.Values)Destroy(mesh);foreach(var material in trackMats.Values)Destroy(material);foreach(var texture in surfaceTextures)Destroy(texture);}
     }
 }

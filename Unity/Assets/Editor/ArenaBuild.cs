@@ -21,20 +21,22 @@ namespace AkiliArena.Editor {
             }
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
             PlayerSettings.companyName="TIDA Academy";PlayerSettings.productName="AKILI ARENA";
-            PlayerSettings.bundleVersion="1.0.0-alpha.2";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+            PlayerSettings.bundleVersion="1.0.0-alpha.3";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.tidaacademy.akiliarena");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS,"com.tidaacademy.akiliarena");
-            PlayerSettings.Android.bundleVersionCode=2;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.Android.bundleVersionCode=3;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.insecureHttpOption=InsecureHttpOption.NotAllowed;
             string endpoint=Environment.GetEnvironmentVariable("ARENA_API_URL");
             if(!string.IsNullOrWhiteSpace(endpoint)){
-                if(!Uri.TryCreate(endpoint,UriKind.Absolute,out Uri u)||u.Scheme!="https")throw new Exception("Server URL must use HTTPS.");
+                if(!Uri.TryCreate(endpoint,UriKind.Absolute,out Uri u)||u.Scheme!="https"||u.AbsolutePath!="/"||!string.IsNullOrEmpty(u.UserInfo)||!string.IsNullOrEmpty(u.Query)||!string.IsNullOrEmpty(u.Fragment))throw new Exception("Server URL must be an HTTPS origin.");
                 var target="Assets/Resources/ArenaEndpoint.txt";
                 if(!File.Exists(target)||File.ReadAllText(target)!=endpoint){File.WriteAllText(target,endpoint);AssetDatabase.ImportAsset(target);}
             }
+            else if(File.Exists("Assets/Resources/ArenaEndpoint.txt")){AssetDatabase.DeleteAsset("Assets/Resources/ArenaEndpoint.txt");}
+            if(Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1"&&string.IsNullOrWhiteSpace(endpoint))throw new Exception("A release requires ARENA_API_URL.");
             var material=AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/ArenaMaterial.mat");
             if(material==null){var shader=Shader.Find("Standard");if(shader!=null)AssetDatabase.CreateAsset(new Material(shader),"Assets/Resources/ArenaMaterial.mat");}
             var icon=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Brand/arena-logo.png");

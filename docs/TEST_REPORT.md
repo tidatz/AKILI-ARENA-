@@ -7,3 +7,9 @@
 - 18/18 automated backend tests pass (Node 24). New coverage: wrong/duplicate input request IDs, no reward or LP for inactive racers, password change revokes all previous sessions including SSE, moderation access control and audit, and email-bound single-use invitations.
 - Alpha.2 requires a new Unity build: the alpha.1 APK cannot send the new room-bound input protocol. New C# art and UI are not yet verified by a Unity compile or device play test.
 - Invite-only alpha onboarding protects QA registration from unauthenticated mass signups, but is **not** email ownership verification or a public-registration/recovery system.
+
+## Alpha.3 candidate verification (2026-12-29 EAT)
+- 25/25 automated backend tests pass, including genuine email challenge flow through mocked delivery, no account/coins before successful verification, reusable-email protections, offline code rotation/redeem, account deletion, payment-record review queue, no-wallet-impact institutional events, and fixed email provider endpoint.
+- Actual external email delivery, live payments, the production cloud database and physical device behavior have not been tested.
+- Original car shell authored in Blender 4.3 and exported to FBX. The Blender preview is an art authoring check, not a Unity gameplay screenshot. Unity import/orientation/material and performance still need device checks. Athletes and venues remain procedural, not photorealistic.
+- The native client includes English/Swahili UI controls, verified signup, account centre, recovery-code generation/deletion and paged league standings. Unity compilation of alpha.3 is pending.
