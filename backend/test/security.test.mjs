@@ -62,3 +62,57 @@ test('Payment credit requires signed matching final event and is idempotent (moc
  assert.equal((await request('state',undefined,token)).data.user.coins,200);
  }finally{await new Promise(r=>{app.server.once('close',r);app.close()})}
 });
+
+test('Password change rotates every existing bearer session and closes the old authenticated SSE stream',async()=>{
+ const app=createArena({dbPath:':memory:'});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
+ const call=async(path,data,token)=>{const res=await fetch(base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:data===undefined?undefined:JSON.stringify(data)});return {status:res.status,data:await res.json()}};
+ let reader;
+ try{
+   const address='rotate@example.invalid',next='new-long-password-42';
+   const first=await call('register',{name:'Secure Player',email:address,password:pw});assert.equal(first.status,201);
+   const second=await call('login',{email:address,password:pw});assert.equal(second.status,200);
+   const response=await fetch(base+'/api/events',{headers:{Authorization:'Bearer '+second.data.token}});
+   reader=response.body.getReader();assert.equal((await reader.read()).done,false);
+   assert.equal((await call('account/password',{currentPassword:'incorrect-long-123',newPassword:next},first.data.token)).status,400);
+   const changed=await call('account/password',{currentPassword:pw,newPassword:next},first.data.token);assert.equal(changed.status,200);assert.ok(changed.data.token);
+   assert.equal((await call('state',undefined,first.data.token)).status,401);assert.equal((await call('state',undefined,second.data.token)).status,401);
+   assert.equal((await call('state',undefined,changed.data.token)).data.user.coins,100);
+   assert.equal((await call('login',{email:address,password:pw})).status,401);assert.equal((await call('login',{email:address,password:next})).status,200);
+   const closed=await Promise.race([(async()=>{for(;;){if((await reader.read()).done)return true}})(),new Promise(r=>setTimeout(()=>r(false),1500))]);assert.equal(closed,true);
+ }finally{if(reader)await reader.cancel().catch(()=>{});await new Promise(r=>{app.server.once('close',r);app.close()})}
+});
+test('Admin moderation is audited, revokes player access, preserves wallet, and supports restoration',async()=>{
+ const app=createArena({dbPath:':memory:',adminEmail:email,adminInvite:invite});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
+ const call=async(path,data,token,cookie)=>{const r=await fetch(base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
+ try{
+   const a=await call('admin/setup',{email,password:pw,invite});const p=await call('register',{name:'Moderated Player',email:'moderated@example.invalid',password:pw});const t=p.data.token,id=p.data.user.id;
+   const data={id,suspend:true,reason:'Verified rule violation'};
+   assert.equal((await call('admin/moderate',data,t)).status,403);
+   assert.equal((await call('admin/moderate',data,undefined,a.cookie)).status,200);
+   assert.equal((await call('state',undefined,t)).status,401);
+   assert.equal((await call('login',{email:'moderated@example.invalid',password:pw})).status,401);
+   const report=await call('admin/players',undefined,undefined,a.cookie);assert.equal(report.data.players[0].status,'suspended');assert.equal(report.data.players[0].coins,100);
+   assert.equal((await call('admin/audit',undefined,undefined,a.cookie)).data.events[0].action,'suspend');
+   assert.equal((await call('admin/moderate',{id,suspend:false,reason:'Appeal resolved'},undefined,a.cookie)).status,200);
+   const restored=await call('login',{email:'moderated@example.invalid',password:pw});assert.equal(restored.status,200);assert.equal(restored.data.user.coins,100);
+   assert.deepEqual((await call('admin/audit',undefined,undefined,a.cookie)).data.events.map(e=>e.action),['restore','suspend']);
+ }finally{await new Promise(r=>{app.server.once('close',r);app.close()})}
+});
+
+test('Closed-alpha invitation is admin-only, bound to email, rotated, and consumed exactly once',async()=>{
+ const app=createArena({dbPath:':memory:',adminEmail:email,adminInvite:invite,registrationMode:'invite'});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
+ const call=async(path,data,token,cookie)=>{const r=await fetch(base+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
+ try{
+   const admin=await call('admin/setup',{email,password:pw,invite});const target='invited@example.invalid',request={name:'Invite Player',email:target,password:pw};
+   assert.equal((await call('register',request)).status,403);
+   assert.equal((await call('admin/invites',{email:target})).status,403);
+   const old=await call('admin/invites',{email:target},undefined,admin.cookie);assert.equal(old.status,201);
+   const next=await call('admin/invites',{email:target},undefined,admin.cookie);assert.equal(next.status,201);assert.notEqual(old.data.code,next.data.code);
+   assert.equal((await call('register',{...request,invite:old.data.code})).status,403);
+   assert.equal((await call('register',{...request,email:'wrong@example.invalid',invite:next.data.code})).status,403);
+   const created=await call('register',{...request,invite:next.data.code});assert.equal(created.status,201);assert.equal(created.data.user.coins,100);
+   assert.equal((await call('register',{...request,invite:next.data.code})).status,409);
+   assert.equal(app.db.prepare('SELECT COUNT(*) n FROM access_invites WHERE redeemed IS NOT NULL').get().n,1);
+   assert.equal(app.db.prepare('SELECT COUNT(*) n FROM access_invites WHERE hash=?').get(next.data.code).n,0);
+ }finally{await new Promise(r=>{app.server.once('close',r);app.close()})}
+});

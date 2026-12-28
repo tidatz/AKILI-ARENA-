@@ -6,6 +6,7 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV ARENA_DB=/data/arena/arena.sqlite
 ENV ARENA_SECURE_COOKIE=1
+ENV ARENA_REGISTRATION_MODE=invite
 RUN mkdir -p /data/arena && chown node:node /data/arena && chmod 700 /data/arena
 EXPOSE 3000
 CMD ["node","bootstrap.mjs"]

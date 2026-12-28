@@ -4,6 +4,7 @@ import {createArena} from '../server.mjs';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function setup(fast=true){
  const app=createArena({dbPath:':memory:',fast});
@@ -11,10 +12,11 @@ async function setup(fast=true){
  const base='http://127.0.0.1:'+app.server.address().port;
  let count=0;
  async function create(name='Player '+(++count)){
-   let cookie='';async function request(path,body,method=body===undefined?'GET':'POST'){
+   let cookie='',room=null;async function request(path,body,method=body===undefined?'GET':'POST'){
+     if(path==='input')body={roomId:room?.id,challengeId:room?.challenge?.id,requestId:randomUUID(),...body};
      const res=await fetch(base+'/api/'+path,{method,headers:{'Content-Type':'application/json',cookie},body:method==='POST'?JSON.stringify(body||{}):undefined});
      const c=res.headers.get('set-cookie');if(c)cookie=c.split(';')[0];
-     return {status:res.status,data:await res.json()};
+     const data=await res.json();if(Object.hasOwn(data,'room'))room=data.room;return {status:res.status,data};
    }
    const initial=await request('auth',{name});assert.equal(initial.status,201);return {request,id:initial.data.user.id};
  }
@@ -94,5 +96,27 @@ test('Static shell and public assets served; SSE state is authenticated',async()
  await fetch(a.base+'/api/join',{method:'POST',headers:{'content-type':'application/json',cookie},body:JSON.stringify({mode:'sprint'})});
  let found=false;for(let i=0;i<15&&!found;i++){chunk=await reader.read();found=new TextDecoder().decode(chunk.value).includes('"mode":"sprint"')}
  assert.equal(found,true);await reader.cancel();
+ }finally{await a.close()}
+});
+
+test('Match input is bound to its room and duplicate request IDs cannot apply damage twice',async()=>{
+ const a=await setup();try{
+   const [p,q]=await Promise.all([a.create(),a.create()]);await p.request('join',{mode:'boxing'});await q.request('join',{mode:'boxing'});
+   const initial=await waitFor(p,s=>s.room?.status==='active');
+   const stale=await p.request('input',{action:'attack',roomId:randomUUID()});assert.equal(stale.status,409);
+   const id=randomUUID();assert.equal((await p.request('input',{action:'attack',requestId:id})).data.accepted,true);
+   await sleep(35);assert.equal((await p.request('input',{action:'attack',requestId:id})).data.accepted,false);
+   const current=(await p.request('state')).data;assert.equal(current.room.players.find(x=>x.id===q.id).health,93);
+   assert.equal(current.room.id,initial.room.id);
+ }finally{await a.close()}
+});
+test('Inactive racing participants receive no prize or points and participating athlete is ranked first',async()=>{
+ const a=await setup();try{
+   const ps=await Promise.all([a.create(),a.create(),a.create(),a.create()]);for(const p of ps)await p.request('join',{mode:'racing'});
+   const s=await waitFor(ps[0],x=>x.room?.status==='active');const ch=s.room.challenge;
+   assert.equal((await ps[0].request('input',{action:'gate',value:ch.choices.indexOf(ch.target)})).data.accepted,true);
+   const final=await waitFor(ps[0],x=>x.room?.status==='done');assert.equal(final.room.results[0].id,ps[0].id);
+   assert.equal(final.room.results[0].eligible,true);
+   for(const p of ps.slice(1)){const data=(await p.request('state')).data;const result=data.room.results.find(x=>x.id===p.id);assert.equal(result.eligible,false);assert.equal(result.reward,0);assert.equal(data.user.lp,0);assert.equal(data.user.coins,90)}
  }finally{await a.close()}
 });

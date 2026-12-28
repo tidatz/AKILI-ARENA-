@@ -35,7 +35,8 @@ const tokenFrom = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorizatio
 const publicUser = u => ({id:u.id,name:u.name,coins:u.coins,xp:u.xp,lp:u.lp,skin:u.skin,league:u.lp>=1000?'Diamond':u.lp>=500?'Gold':u.lp>=150?'Silver':'Bronze'});
 const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png'};
 
-export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/arena.sqlite'), fast=false, clock=Date.now, adminEmail=process.env.ARENA_ADMIN_EMAIL, adminInvite=process.env.ARENA_ADMIN_INVITE, payments=new Abliner() }={}) {
+export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/arena.sqlite'), fast=false, clock=Date.now, adminEmail=process.env.ARENA_ADMIN_EMAIL, adminInvite=process.env.ARENA_ADMIN_INVITE, registrationMode=process.env.ARENA_REGISTRATION_MODE||'open', payments=new Abliner() }={}) {
+  if(!['open','invite'].includes(registrationMode))throw Error('Invalid registration mode.');
   if(dbPath!==':memory:') mkdirSync(dirname(dbPath),{recursive:true});
   const db=new DatabaseSync(dbPath);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
@@ -50,6 +51,12 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
     CREATE TABLE IF NOT EXISTS entries(match_id TEXT NOT NULL REFERENCES matches(id),user_id TEXT NOT NULL REFERENCES users(id),fee INTEGER NOT NULL,rank INTEGER,reward INTEGER,PRIMARY KEY(match_id,user_id));
     CREATE TABLE IF NOT EXISTS match_events(match_id TEXT PRIMARY KEY REFERENCES matches(id),event_id TEXT NOT NULL REFERENCES league_events(id));
     CREATE TABLE IF NOT EXISTS inventory(user_id TEXT NOT NULL REFERENCES users(id),item_id TEXT NOT NULL,PRIMARY KEY(user_id,item_id));
+    CREATE TABLE IF NOT EXISTS access_invites(hash TEXT PRIMARY KEY,email TEXT NOT NULL,issuer TEXT NOT NULL REFERENCES users(id),created INTEGER NOT NULL,expires INTEGER NOT NULL,redeemed INTEGER,recipient TEXT REFERENCES users(id));
+    CREATE INDEX IF NOT EXISTS idx_invites_email ON access_invites(email,expires);
+    CREATE TABLE IF NOT EXISTS match_points(match_id TEXT NOT NULL REFERENCES matches(id),user_id TEXT NOT NULL REFERENCES users(id),lp INTEGER NOT NULL CHECK(lp>=0),PRIMARY KEY(match_id,user_id));
+    CREATE TABLE IF NOT EXISTS moderation(user_id TEXT PRIMARY KEY REFERENCES users(id),reason TEXT NOT NULL,changed INTEGER NOT NULL,actor TEXT NOT NULL REFERENCES users(id));
+    CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL,target TEXT NOT NULL,detail TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_audit_time ON audit(created DESC);
     CREATE INDEX IF NOT EXISTS idx_users_rank ON users(lp DESC,xp DESC);
     CREATE INDEX IF NOT EXISTS idx_entries_user ON entries(user_id,match_id);
     CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id,status);
@@ -58,6 +65,8 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
   `);
   function transact(fn){db.exec('BEGIN IMMEDIATE');try{const x=fn();db.exec('COMMIT');return x}catch(e){db.exec('ROLLBACK');throw e}}
   const getUser=id=>db.prepare('SELECT * FROM users WHERE id=?').get(id);
+  const suspended=id=>!!db.prepare('SELECT 1 FROM moderation WHERE user_id=?').get(id);
+  function audit(actor,action,target,detail){db.prepare('INSERT INTO audit VALUES(?,?,?,?,?,?)').run(randomUUID(),actor,action,target,detail,clock())}
   function credit(id,delta,key,reason){
     if(db.prepare('SELECT 1 FROM ledger WHERE id=?').get(key)) return false;
     const changed=db.prepare('UPDATE users SET coins=coins+? WHERE id=? AND coins+?>=0').run(delta,id,delta).changes;
@@ -69,16 +78,18 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
   const rooms=new Map(), membership=new Map(), connections=new Map(), rate=new Map();
   const duration = n => fast?Math.max(150,n/35):n;
   function touch(id){const m=rooms.get(membership.get(id));const p=m?.players.get(id);if(p)p.lastSeen=clock()}
-  function player(id){let u=getUser(id);return {id,name:u.name,skin:u.skin,progress:0,finished:null,forfeit:false,focus:0,stamina:100,health:100,score:0,correct:0,wrong:0,lane:1,lastInput:0,lastStep:0,stepIndex:0,boostUntil:0,brakeUntil:0,defenseUntil:0,dodgeUntil:0,counterUntil:0,gateAnswered:-1,roundDefense:-1,lastSeen:clock()}}
+  function player(id){let u=getUser(id);return {id,name:u.name,skin:u.skin,progress:0,finished:null,forfeit:false,focus:0,stamina:100,health:100,score:0,correct:0,wrong:0,lane:1,lastInput:0,lastStep:0,stepIndex:0,boostUntil:0,brakeUntil:0,defenseUntil:0,dodgeUntil:0,counterUntil:0,gateAnswered:-1,roundDefense:-1,lastSeen:clock(),inputIds:new Set(),actions:0}}
   function roomFor(id){return rooms.get(membership.get(id))}
-  function newRoom(mode,eventId=null){return {id:randomUUID(),mode,eventId,status:'waiting',players:new Map(),startAt:null,started:null,endsAt:null,challengeIndex:0,challengeNext:0,challenge:null,round:1,phase:'fight',roundEnds:0,finishedAt:0,results:null}}
+  function newRoom(mode,eventId=null){return {id:randomUUID(),mode,eventId,status:'waiting',players:new Map(),pattern:fast?[...PATTERN]:Array.from({length:8},()=>randomInt(2)?'L':'R'),startAt:null,started:null,endsAt:null,challengeIndex:0,challengeNext:0,challenge:null,round:1,phase:'fight',roundEnds:0,finishedAt:0,results:null}}
   function gate(r,now){
     const choices=[...SYMBOLS];for(let i=choices.length-1;i>0;i--){let j=randomInt(i+1);[choices[i],choices[j]]=[choices[j],choices[i]];}choices.length=3;
     r.challengeIndex++;r.challenge={id:r.challengeIndex,choices,target:choices[randomInt(choices.length)],expires:now+duration(3800)};
     r.challengeNext=now+duration(4800);
   }
   function join(id,mode,eventId=null){
+    if(eventId&&typeof eventId!=='string')throw fail(400,'Invalid league event.');
     if(eventId){const event=db.prepare('SELECT * FROM league_events WHERE id=?').get(eventId);if(!event||clock()<event.opens||clock()>=event.closes||event.mode!==mode)throw fail(409,'League event is not open.')}
+    if(suspended(id))throw fail(403,'Account suspended.');
     const spec=typeof mode==='string'&&Object.hasOwn(MODE,mode)?MODE[mode]:null;if(!spec)throw fail(400,'Mchezo haupatikani.');
     const old=roomFor(id);
     if(old&&old.status!=='done'){if(old.mode===mode&&old.eventId===eventId)return old;throw fail(409,'Ondoka kwenye chumba cha sasa kwanza.')}
@@ -106,35 +117,41 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
   function finish(r,now){
     if(r.status!=='active')return;
     let ps=[...r.players.values()];
-    if(r.mode==='boxing')ps.sort((a,b)=>Number(a.forfeit)-Number(b.forfeit)||Number(b.health>0)-Number(a.health>0)||b.score-a.score||b.health-a.health);
-    else ps.sort((a,b)=>Number(a.forfeit)-Number(b.forfeit)||(a.finished!==null&&b.finished!==null?a.finished-b.finished:a.finished!==null?-1:b.finished!==null?1:b.progress-a.progress)||b.correct-a.correct);
-    const tie = ps.length===2&&r.mode==='boxing'&&!ps.some(p=>p.forfeit||p.health===0)&&ps[0].score===ps[1].score&&ps[0].health===ps[1].health;
-    const valid=ps.filter(p=>!p.forfeit).length;
+    const eligible=p=>!p.forfeit&&(r.mode==='boxing'?p.actions>0:p.correct>0);
+    const inactivity=(a,b)=>Number(!eligible(a))-Number(!eligible(b));
+    if(r.mode==='boxing')ps.sort((a,b)=>inactivity(a,b)||Number(a.forfeit)-Number(b.forfeit)||Number(b.health>0)-Number(a.health>0)||b.score-a.score||b.health-a.health);
+    else ps.sort((a,b)=>inactivity(a,b)||Number(a.forfeit)-Number(b.forfeit)||(a.finished!==null&&b.finished!==null?a.finished-b.finished:a.finished!==null?-1:b.finished!==null?1:b.progress-a.progress)||b.correct-a.correct);
+    const tie = ps.length===2&&r.mode==='boxing'&&!ps.some(p=>!eligible(p)||p.health===0)&&ps[0].score===ps[1].score&&ps[0].health===ps[1].health;
+    const valid=ps.filter(eligible).length;
     const reward = r.mode==='boxing'?(tie?[10,10]:[20,0]):ps.length>=6?[50,20,10]:[30,15,5];
-    const equalRace=(a,b)=>r.mode!=='boxing'&&!a.forfeit&&!b.forfeit&&a.finished===b.finished&&Math.abs(a.progress-b.progress)<.001&&a.correct===b.correct;
+    const equalRace=(a,b)=>r.mode!=='boxing'&&eligible(a)&&eligible(b)&&a.finished===b.finished&&Math.abs(a.progress-b.progress)<.001&&a.correct===b.correct;
     const results=[];
     for(let i=0;i<ps.length;){
       let end=i+1;while(end<ps.length&&equalRace(ps[i],ps[end]))end++;
       const group=ps.slice(i,end),joint=group.length>1;
       const prize=joint?Math.floor(reward.slice(i,end).reduce((a,b)=>a+b,0)/group.length):(reward[i]||0);
-      for(const p of group)results.push({id:p.id,name:p.name,rank:tie?1:i+1,reward:p.forfeit||valid===0?0:prize,score:p.score,progress:Math.round(p.progress),correct:p.correct,forfeit:p.forfeit,draw:tie||joint});
+      for(const p of group)results.push({id:p.id,name:p.name,rank:tie?1:i+1,reward:!eligible(p)||valid===0?0:prize,eligible:eligible(p),score:p.score,progress:Math.round(p.progress),correct:p.correct,forfeit:p.forfeit,draw:tie||joint});
       i=end;
     }
     transact(()=>{for(const p of results){if(p.reward)credit(p.id,p.reward,'reward:'+r.id+':'+p.id,'Match reward');
-      db.prepare('UPDATE users SET xp=xp+?,lp=MAX(0,lp+?) WHERE id=?').run(p.forfeit?0:10,p.forfeit?0:p.draw?3:p.rank===1?20:p.rank===2?10:p.rank===3?5:0,p.id);
+      const lp=!p.eligible?0:p.draw?3:p.rank===1?20:p.rank===2?10:p.rank===3?5:0;
+      db.prepare('UPDATE users SET xp=xp+?,lp=MAX(0,lp+?) WHERE id=?').run(!p.eligible?0:10,lp,p.id);db.prepare('INSERT INTO match_points VALUES(?,?,?)').run(r.id,p.id,lp);
       db.prepare('UPDATE entries SET rank=?,reward=? WHERE match_id=? AND user_id=?').run(p.rank,p.reward,r.id,p.id)}
       db.prepare("UPDATE matches SET status='done' WHERE id=?").run(r.id)});
     r.status='done';r.finishedAt=now;r.results=results;
   }
-  function applyInput(id,{action,value,challengeId}){
+  function applyInput(id,{action,value,challengeId,roomId,requestId}){
     let r=roomFor(id), p=r?.players.get(id), now=clock();
     if(!r||r.status!=='active'||p.forfeit||p.finished!==null)throw fail(409,'Mashindano hayapo kwenye hatua ya kucheza.');
+    if(roomId!==r.id||typeof requestId!=='string'||!/^[-a-zA-Z0-9]{16,64}$/.test(requestId))throw fail(409,'Input does not belong to this match. Update the app.');
+    if(p.inputIds.has(requestId)||p.inputIds.size>=2048)return false;
+    p.inputIds.add(requestId);
     p.lastSeen=now;
     const cool=fast?8:r.mode==='boxing'?500:180;
     if(now-p.lastInput<cool)return false;
     if(r.mode==='racing'){
       if(action==='gate'){
-        if(!Number.isInteger(value)||value<0||value>2||!r.challenge||now>r.challenge.expires||(!fast&&challengeId!==r.challenge.id)||p.gateAnswered===r.challenge.id)return false;
+        if(!Number.isInteger(value)||value<0||value>2||!r.challenge||now>r.challenge.expires||challengeId!==r.challenge.id||p.gateAnswered===r.challenge.id)return false;
         p.gateAnswered=r.challenge.id;p.lane=value;
         if(r.challenge.choices[value]===r.challenge.target){p.correct++;p.focus=clamp(p.focus+25,0,100);p.progress+=5}
         else p.wrong++;
@@ -144,7 +161,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       else return false;
     }else if(r.mode==='sprint'){
       if(action==='step'&&['L','R'].includes(value)){
-        const expected=PATTERN[p.stepIndex%PATTERN.length];
+        const expected=r.pattern[p.stepIndex%r.pattern.length];
         if(value===expected&&p.stamina>=3){p.stepIndex++;p.correct++;p.stamina=clamp(p.stamina-2.1,0,100);p.lastStep=now;p.focus=clamp(p.focus+5,0,100);p.progress+=.75}
         else {p.wrong++;p.stamina=clamp(p.stamina-2,0,100)}
       }else if(action==='boost'&&p.focus>=100&&now>=p.boostUntil){p.focus=0;p.boostUntil=now+duration(2400)}
@@ -164,7 +181,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       else if(action==='focus'&&p.focus>=100){p.focus=0;p.stamina=clamp(p.stamina+24,0,100)}
       else return false;
     }
-    p.lastInput=now;return true;
+    p.lastInput=now;p.actions++;return true;
   }
   let lastTick=clock(),lastMaintenance=clock();
   function tick(){
@@ -203,7 +220,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       }else if(now-r.finishedAt>5*60_000){for(const id of r.players.keys())if(membership.get(id)===r.id)membership.delete(id);rooms.delete(r.id)}
     }
     if(now-lastMaintenance>=60000){lastMaintenance=now;db.prepare('DELETE FROM sessions WHERE expires<=?').run(now);for(const [key,v] of rate)if(now-v.t>120000)rate.delete(key);}
-    for(const [id,stream] of connections){if(stream.res.destroyed){connections.delete(id);continue}touch(id);const payload=JSON.stringify(snapshot(id));if(!stream.res.write('data: '+payload+'\n\n')){stream.res.end();connections.delete(id)}}
+    for(const [id,stream] of connections){if(stream.res.destroyed){connections.delete(id);continue}if(!sessionValid(stream.hash,id)){connections.delete(id);stream.res.end();continue}touch(id);const payload=JSON.stringify(snapshot(id));if(!stream.res.write('data: '+payload+'\n\n')){stream.res.end();connections.delete(id)}}
   }
   function snapshot(id){
     const r=roomFor(id),u=getUser(id),now=clock();
@@ -211,16 +228,26 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
     const date=new Date(now).toISOString().slice(0,10),dailyClaimed=!!db.prepare('SELECT 1 FROM ledger WHERE id=?').get('daily:'+id+':'+date);
     if(!r)return {user:profile,inventory,dailyClaimed,room:null,serverTime:now};
     const ps=[...r.players.values()].map(p=>({id:p.id,name:p.name,skin:p.skin,progress:Math.round(p.progress*100)/100,health:Math.round(p.health),stamina:Math.round(p.stamina),focus:Math.round(p.focus),score:p.score,correct:p.correct,wrong:p.wrong,lane:p.lane,finished:p.finished!==null,forfeit:p.forfeit,boost:now<p.boostUntil,block:now<p.defenseUntil,dodge:now<p.dodgeUntil,counter:now<p.counterUntil,stepIndex:p.stepIndex,gateAnswered:p.gateAnswered}));
-    return {user:profile,inventory,dailyClaimed,serverTime:now,room:{id:r.id,mode:r.mode,eventId:r.eventId,status:r.status,players:ps,min:MODE[r.mode].min,max:MODE[r.mode].max,distance:MODE[r.mode].distance,startAt:r.startAt,started:r.started,endsAt:r.endsAt,challenge:r.challenge,round:r.round,phase:r.phase,roundEnds:r.roundEnds,results:r.results,pattern:PATTERN}};
+    return {user:profile,inventory,dailyClaimed,serverTime:now,room:{id:r.id,mode:r.mode,eventId:r.eventId,status:r.status,players:ps,min:MODE[r.mode].min,max:MODE[r.mode].max,distance:MODE[r.mode].distance,startAt:r.startAt,started:r.started,endsAt:r.endsAt,challenge:r.challenge,round:r.round,phase:r.phase,roundEnds:r.roundEnds,results:r.results,pattern:r.pattern}};
   }
-  function auth(req){const t=tokenFrom(req);if(!t)return null;const s=db.prepare('SELECT user_id FROM sessions WHERE hash=? AND expires>?').get(sha(t),clock());return s?.user_id||null}
+  function sessionValid(hash,id){
+    return !!hash&&!!db.prepare('SELECT 1 FROM sessions s WHERE s.hash=? AND s.user_id=? AND s.expires>? AND NOT EXISTS(SELECT 1 FROM moderation m WHERE m.user_id=s.user_id)').get(hash,id,clock());
+  }
+  function auth(req){const t=tokenFrom(req);if(!t)return null;const s=db.prepare('SELECT user_id FROM sessions WHERE hash=? AND expires>?').get(sha(t),clock());return s?.user_id&&!suspended(s.user_id)?s.user_id:null}
+  function revoke(id){db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);const c=connections.get(id);if(c){connections.delete(id);c.res.end()}}
   async function rawBody(req){const chunks=[];let size=0;for await(const c of req){size+=c.length;if(size>16384)throw fail(413,'Ombi ni kubwa mno.');chunks.push(c)}return Buffer.concat(chunks)}
   function parse(raw){try{const data=JSON.parse(raw.toString()||'{}');if(!data||Array.isArray(data)||typeof data!=='object')throw Error();return data}catch{throw fail(400,'JSON batili.')}}
   async function body(req){return parse(await rawBody(req))}
   function session(req,res,id,admin=false){const token=randomBytes(32).toString('hex');db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(token),id,clock()+(admin?8*3600000:30*86400000));res.setHeader('Set-Cookie',cookie(req,token,admin?28800:2592000));return token}
   function role(id){return db.prepare('SELECT role FROM credentials WHERE user_id=?').get(id)?.role||'player'}
   function adminOnly(req){const id=auth(req);if(!id||role(id)!=='admin')throw fail(403,'Access denied.');return id}
-  function createAccount(name,email,password,accountRole){const id=randomUUID();transact(()=>{db.prepare('INSERT INTO users(id,name,coins,created) VALUES(?,?,0,?)').run(id,name,clock());db.prepare('INSERT INTO credentials VALUES(?,?,?,?)').run(id,email,password,accountRole);if(accountRole==='player')credit(id,100,'welcome:'+id,'Welcome bonus')});return id}
+  function createAccount(name,email,password,accountRole,inviteCode=null){const id=randomUUID();transact(()=>{
+    let inviteHash=null;
+    if(accountRole==='player'&&registrationMode==='invite'){
+      if(typeof inviteCode!=='string'||!/^([a-f0-9]{40})$/.test(inviteCode))throw fail(403,'A valid player invitation is required.');
+      inviteHash=sha(inviteCode);
+      if(!db.prepare('SELECT 1 FROM access_invites WHERE hash=? AND email=? AND expires>? AND redeemed IS NULL').get(inviteHash,email,clock()))throw fail(403,'Invitation invalid, expired, or already used.');
+    }db.prepare('INSERT INTO users(id,name,coins,created) VALUES(?,?,0,?)').run(id,name,clock());db.prepare('INSERT INTO credentials VALUES(?,?,?,?)').run(id,email,password,accountRole);if(accountRole==='player')credit(id,100,'welcome:'+id,'Welcome bonus');if(inviteHash)db.prepare('UPDATE access_invites SET redeemed=?,recipient=? WHERE hash=?').run(clock(),id,inviteHash)});return id}
   function settleOrder(order,d){
     if(!d||d.type!=='deposit'||d.method!=='mobile'||d.currency!==order.currency||d.amount!==order.amount||d.customer_reference!==order.id||typeof d.id!=='string'||(order.provider_id&&order.provider_id!==d.id))throw fail(409,'Payment does not match order.');
     if(order.status==='completed')return;
@@ -238,13 +265,13 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       const url=new URL(req.url,'http://arena.local'),path=url.pathname,method=req.method;
       if(path.startsWith('/api/')){
         if(method==='POST')safeOrigin(req);
-        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-alpha.1'});
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-alpha.2',registrationMode});
         if(path==='/api/register'&&method==='POST'){
           limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
           if(!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name||'')||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
           if(email===normalizedEmail(adminEmail))throw fail(403,'Use the secure admin setup page.');
           const pass=await hashPassword(d.password);const cap=Number(process.env.ARENA_MAX_PLAYERS||0);if(cap>0&&db.prepare("SELECT COUNT(*) n FROM credentials WHERE role='player'").get().n>=cap)throw fail(503,'Usajili wa alpha umefikia kikomo.');if(db.prepare('SELECT 1 FROM credentials WHERE email=?').get(email))throw fail(409,'Account already exists.');
-          const id=createAccount(d.name,email,pass,'player');const token=session(req,res,id);return json(res,201,{...snapshot(id),token});
+          const id=createAccount(d.name,email,pass,'player',d.invite);const token=session(req,res,id);return json(res,201,{...snapshot(id),token});
         }
         if(path==='/api/admin/setup'&&method==='POST'){
           limited('admin-setup:'+req.socket.remoteAddress,5);const d=await body(req),email=normalizedEmail(d.email);
@@ -256,10 +283,20 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           limited('login:'+req.socket.remoteAddress,15);const d=await body(req),email=normalizedEmail(d.email);
           if(!passwordValid(d.password))throw fail(401,'Invalid email or password.');
           const c=db.prepare('SELECT * FROM credentials WHERE email=?').get(email);
-          if(!await passwordMatches(d.password,c?.password)||!c)throw fail(401,'Invalid email or password.');
+          if(!await passwordMatches(d.password,c?.password)||!c||suspended(c.user_id))throw fail(401,'Invalid email or password.');
           const token=session(req,res,c.user_id,c.role==='admin');return json(res,200,{...snapshot(c.user_id),role:c.role,...(c.role==='player'?{token}:{})});
         }
-        if(path==='/api/logout'&&method==='POST'){const t=tokenFrom(req);if(t)db.prepare('DELETE FROM sessions WHERE hash=?').run(sha(t));res.setHeader('Set-Cookie',cookie(req,'',0));return json(res,200,{ok:true})}
+        if(path==='/api/account/password'&&method==='POST'){
+          const id=auth(req);if(!id)throw fail(401,'Ingia kwanza.');
+          limited('password:'+id,5);const d=await body(req),c=db.prepare('SELECT * FROM credentials WHERE user_id=?').get(id);
+          if(!c||!passwordValid(d.currentPassword)||!passwordValid(d.newPassword)||d.currentPassword===d.newPassword||!await passwordMatches(d.currentPassword,c.password))throw fail(400,'Check the current password and choose a new one (12–128 characters).');
+          const next=await hashPassword(d.newPassword);
+          // Recheck after asynchronous password derivation; concurrent updates cannot overwrite a changed password.
+          if(auth(req)!==id||db.prepare('SELECT password FROM credentials WHERE user_id=?').get(id)?.password!==c.password)throw fail(409,'Session changed. Sign in again.');
+          transact(()=>{db.prepare('UPDATE credentials SET password=? WHERE user_id=?').run(next,id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);audit(id,'password-change',id,'All previous sessions revoked')});
+          revoke(id);const token=session(req,res,id,c.role==='admin');return json(res,200,{ok:true,...(c.role==='player'?{token}:{})});
+        }
+        if(path==='/api/logout'&&method==='POST'){const t=tokenFrom(req);if(t){const hash=sha(t);db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);for(const [id,c] of connections)if(c.hash===hash){connections.delete(id);c.res.end()}}res.setHeader('Set-Cookie',cookie(req,'',0));return json(res,200,{ok:true})}
         if(path==='/api/auth'&&method==='POST'){
           if(!fast)throw fail(410,'Use email registration.');
           limited('auth:'+req.socket.remoteAddress,30);const {name}=await body(req);if(typeof name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(name.trim()))throw fail(400,'Andika jina lenye herufi 2–24.');
@@ -279,7 +316,22 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           const id=randomUUID();db.prepare('INSERT INTO league_events VALUES(?,?,?,?,?,?)').run(id,d.title.trim(),d.mode,opens,closes,clock());return json(res,201,{id});
         }
         if(path==='/api/admin/orders'&&method==='GET'){adminOnly(req);return json(res,200,{orders:db.prepare('SELECT id,amount,currency,coins,status,created FROM orders ORDER BY created DESC LIMIT 50').all()})}
-        if(path==='/api/admin/players'&&method==='GET'){adminOnly(req);return json(res,200,{players:db.prepare("SELECT u.name,u.coins,u.xp,u.lp FROM users u JOIN credentials c ON c.user_id=u.id WHERE c.role='player' ORDER BY u.lp DESC LIMIT 100").all()})}
+        if(path==='/api/admin/players'&&method==='GET'){adminOnly(req);return json(res,200,{players:db.prepare("SELECT u.id,u.name,u.coins,u.xp,u.lp,CASE WHEN m.user_id IS NULL THEN 'active' ELSE 'suspended' END status,m.reason FROM users u JOIN credentials c ON c.user_id=u.id LEFT JOIN moderation m ON m.user_id=u.id WHERE c.role='player' ORDER BY u.lp DESC,u.created DESC LIMIT 200").all()})}
+        if(path==='/api/admin/moderate'&&method==='POST'){
+          const actor=adminOnly(req);limited('moderate:'+actor,30);const d=await body(req);
+          if(typeof d.id!=='string'||role(d.id)!=='player'||!getUser(d.id)||typeof d.suspend!=='boolean'||typeof d.reason!=='string'||d.reason.trim().length<3||d.reason.trim().length>160)throw fail(400,'Choose a player and enter a reason (3–160 characters).');
+          const reason=d.reason.trim();
+          transact(()=>{if(d.suspend){db.prepare('INSERT INTO moderation VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET reason=excluded.reason,changed=excluded.changed,actor=excluded.actor').run(d.id,reason,clock(),actor);db.prepare('DELETE FROM sessions WHERE user_id=?').run(d.id)}else db.prepare('DELETE FROM moderation WHERE user_id=?').run(d.id);audit(actor,d.suspend?'suspend':'restore',d.id,reason)});
+          if(d.suspend){revoke(d.id);leave(d.id)}return json(res,200,{ok:true});
+        }
+        if(path==='/api/admin/invites'&&method==='POST'){
+          const actor=adminOnly(req);limited('invite:'+actor,30);const d=await body(req),email=normalizedEmail(d.email);
+          if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||email===normalizedEmail(adminEmail)||db.prepare('SELECT 1 FROM credentials WHERE email=?').get(email))throw fail(400,'Choose an email without an existing account.');
+          const code=randomBytes(20).toString('hex'),now=clock(),expires=now+7*86400000;
+          transact(()=>{db.prepare('UPDATE access_invites SET expires=? WHERE email=? AND redeemed IS NULL AND expires>?').run(now,email,now);db.prepare('INSERT INTO access_invites(hash,email,issuer,created,expires) VALUES(?,?,?,?,?)').run(sha(code),email,actor,now,expires);audit(actor,'issue-invite','player-registration','One-time invitation issued')});
+          return json(res,201,{code,expires});
+        }
+        if(path==='/api/admin/audit'&&method==='GET'){adminOnly(req);return json(res,200,{events:db.prepare('SELECT a.action,a.target,a.detail,a.created,u.name actor FROM audit a JOIN users u ON u.id=a.actor ORDER BY a.created DESC LIMIT 100').all()})}
         if(path==='/api/webhooks/abliner'&&method==='POST'){
           const raw=await rawBody(req);if(!verifyWebhook(req.headers,raw,payments.secret,clock()))throw fail(401,'Invalid signature.');
           const e=parse(raw);if(typeof e.id!=='string'||!['transaction.completed','transaction.failed'].includes(e.event)||!e.data||e.event!=='transaction.'+e.data.status)throw fail(400,'Invalid event.');
@@ -309,16 +361,16 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           const old=connections.get(id);if(old)old.res.end();
           res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});
           res.write('data: '+JSON.stringify(snapshot(id))+'\n\n');
-          connections.set(id,{res});req.on('close',()=>{if(connections.get(id)?.res===res)connections.delete(id)});return;
+          connections.set(id,{res,hash:sha(tokenFrom(req))});req.on('close',()=>{if(connections.get(id)?.res===res)connections.delete(id)});return;
         }
         if(path==='/api/state'&&method==='GET'){if(!fast)limited('state:'+id,180);return json(res,200,snapshot(id));}
         if(path==='/api/leagues'&&method==='GET')return json(res,200,{events:db.prepare('SELECT id,title,mode,opens,closes FROM league_events WHERE closes>? ORDER BY opens LIMIT 30').all(clock())});
-        if(path==='/api/league-ranks'&&method==='GET'){const eventId=url.searchParams.get('id');if(!db.prepare('SELECT 1 FROM league_events WHERE id=?').get(eventId))throw fail(404,'League not found.');return json(res,200,{players:db.prepare("SELECT u.name,SUM(CASE e.rank WHEN 1 THEN CASE WHEN e.reward>0 THEN 20 ELSE 0 END WHEN 2 THEN CASE WHEN e.reward>0 THEN 10 ELSE 0 END WHEN 3 THEN CASE WHEN e.reward>0 THEN 5 ELSE 0 END ELSE 0 END) lp FROM entries e JOIN matches m ON e.match_id=m.id JOIN match_events me ON m.id=me.match_id JOIN users u ON u.id=e.user_id WHERE m.status='done' AND me.event_id=? GROUP BY u.id ORDER BY lp DESC LIMIT 50").all(eventId)})}
-        if(path==='/api/leaderboard'&&method==='GET')return json(res,200,{players:db.prepare('SELECT name,xp,lp FROM users ORDER BY lp DESC,xp DESC LIMIT 50').all()});
+        if(path==='/api/league-ranks'&&method==='GET'){const eventId=url.searchParams.get('id');if(!db.prepare('SELECT 1 FROM league_events WHERE id=?').get(eventId))throw fail(404,'League not found.');return json(res,200,{players:db.prepare("SELECT u.name,SUM(COALESCE(mp.lp,CASE e.rank WHEN 1 THEN CASE WHEN e.reward>0 THEN 20 ELSE 0 END WHEN 2 THEN CASE WHEN e.reward>0 THEN 10 ELSE 0 END WHEN 3 THEN CASE WHEN e.reward>0 THEN 5 ELSE 0 END ELSE 0 END)) lp FROM entries e JOIN matches m ON e.match_id=m.id JOIN match_events me ON m.id=me.match_id JOIN users u ON u.id=e.user_id LEFT JOIN match_points mp ON mp.match_id=e.match_id AND mp.user_id=e.user_id WHERE m.status='done' AND me.event_id=? AND NOT EXISTS(SELECT 1 FROM moderation mo WHERE mo.user_id=u.id) GROUP BY u.id ORDER BY lp DESC LIMIT 50").all(eventId)})}
+        if(path==='/api/leaderboard'&&method==='GET')return json(res,200,{players:db.prepare("SELECT u.name,u.xp,u.lp FROM users u JOIN credentials c ON c.user_id=u.id WHERE c.role='player' AND NOT EXISTS(SELECT 1 FROM moderation m WHERE m.user_id=u.id) ORDER BY u.lp DESC,u.xp DESC LIMIT 50").all()});
         if(path==='/api/history'&&method==='GET')return json(res,200,{matches:db.prepare('SELECT m.mode,m.created,e.rank,e.reward FROM entries e JOIN matches m ON m.id=e.match_id WHERE user_id=? AND m.status=\'done\' ORDER BY m.created DESC LIMIT 20').all(id)});
         if(method!=='POST')throw fail(404,'Haipatikani.');
         limited((path==='/api/input'?'input:':'post:')+id,path==='/api/input'?450:90);
-        const data=await body(req);
+        const data=await body(req);if(auth(req)!==id)throw fail(401,'Ingia kwanza.');
         if(path==='/api/join'){join(id,data.mode,data.eventId||null);return json(res,200,snapshot(id))}
         if(path==='/api/leave'){leave(id);return json(res,200,snapshot(id))}
         if(path==='/api/input')return json(res,200,{accepted:applyInput(id,data)});
