@@ -3,7 +3,7 @@
 ## Backend requirements
 Node.js 24+, HTTPS reverse proxy, persistent disk for SQLite, one long-running instance. The server's live rooms are in memory; multi-instance matchmaking and high-availability are not yet supported. Restart refunds active entry fees once, rather than trying to reconstruct active physics. Free services with ephemeral disks or serverless request lifetimes are not safe for this backend. Use a suitable persistent host; do not silently enable a paid plan. Add backups, restore drill, request telemetry, abuse protection, email verification/password reset, log hygiene and external security review before production.
 
-1. Deploy backend Dockerfile with volume mounted at /data and set ARENA_DB=/data/arena.sqlite. Configure HTTPS and ARENA_SECURE_COOKIE=1.
+1. Deploy backend Dockerfile with volume mounted at /data and set ARENA_DB=/data/arena/arena.sqlite. Configure HTTPS and ARENA_SECURE_COOKIE=1. The cloud entrypoint refuses to start without the required persistent mount; see RAILWAY_FREE.md.
 2. On host set ARENA_ADMIN_EMAIL privately to the owner-approved email, and a high-entropy ARENA_ADMIN_INVITE (use a password manager or server-side generator). Do not use the email alone to confer administrator privileges.
 3. At the backend URL, open the first-time setup, enter the configured email, invite, and new password. The invite is unusable after first admin exists. Delete it from host secrets after setup. The admin browser uses an HttpOnly, SameSite=Strict session cookie.
 4. Verify admin dashboard, separate player accounts, wallet, lobby, all game modes, history and server restart behavior.
@@ -21,12 +21,12 @@ Official guide: https://abliner.net/docs
 - Never place real keys in public Git, Unity build variables, mobile client, logs or chat.
 
 ## Remaining production gates
-- Unity actual compile and render. Current built-in geometry is an original 3D art blockout: replace with licensed/original realistic sports car, character rigs, animations, environments, textures, accessible HUD and consistent mobile performance.
+- Unity Android QA compilation succeeded; verify actual rendering on physical devices. Current built-in geometry is an original 3D art blockout: replace with licensed/original realistic sports car, character rigs, animations, environments, textures, accessible HUD and consistent mobile performance.
 - Improve live networking beyond state polling for latency-sensitive input; reconcile sequence/timing, handle reconnect and cross-device load tests; anti-bot/collusion protections, network failure and fair-play audit.
 - Secure verified player registration, recovery, privacy/deletion, moderated usernames, age policy and data retention.
 - Confirm economy and pricing, leagues season scheduling and tournament management with owner; current LP ranks are implemented, league windows and event standings are implemented; elimination brackets and full season operations are not.
 - Implement native IAP, payment UI on allowed channels, refund/reconciliation operations, and full accounting.
-- Admin dashboard currently shows read-only operational metrics, player rankings and payment orders; management, moderation and tournament scheduling not yet implemented.
+- Admin dashboard currently shows operational metrics, player rankings and payment orders, and supports league event scheduling; full account management, moderation and tournament operations are not yet implemented.
 - Physical device QA on Android/iPhone; release signing and distribution approvals.
 
 No build is certified as production-ready until every release gate is complete.

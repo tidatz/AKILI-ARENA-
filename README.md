@@ -2,12 +2,13 @@
 
 Original 3D cognitive sports game for Android and iOS by TIDA Academy.
 
-**Current release stage: 1.0.0-alpha.1 — source implementation, not a signed or store-ready release.** Backend integration tests pass. Unity source has not yet been compiled in Unity Cloud and procedural art is an early blockout, not the final realistic character/vehicle art. No public backend, production payment traffic, Android APK or iOS archive has been released.
+**Current release stage: 1.0.0-alpha.1 — Android QA build #1 compiled successfully in Unity Cloud, not a production-signed or store-ready release.** Backend integration tests pass. Procedural art is an early blockout, not the final realistic character/vehicle art. No public backend, production payment traffic or iOS archive has been released. The Android APK still needs a live HTTPS endpoint and physical-device verification.
 
 ## Repository
 - `Unity/`: Unity 6 LTS native C# client, touch UI, three 3D arenas, lobby/match/results, profile, leaderboard, scheduled league events, daily reward, cosmetic store.
 - `backend/`: Node.js 24 + persistent SQLite, authoritative competitive simulation, email/password registration/login, wallet ledger, admin dashboard with league scheduling, payment adapter.
 - `docs/DEPLOYMENT.md`: deployment and release gates.
+- `docs/RAILWAY_FREE.md`: free-tier cloud deployment runbook.
 
 ### Modes
 - Speed Racing: 4–8 real players; visual gates, boost and braking.
