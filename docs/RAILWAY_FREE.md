@@ -23,3 +23,11 @@ Verify the displayed allowance and plan before creating resources; do not activa
 8. Keep payments disabled. Test account deletion, offline recovery and friendly league standings. The account centre is /account.html; /privacy.html is preliminary privacy information, not a final reviewed release policy. Verified registration may be activated only after configuring RESEND_API_KEY and ARENA_EMAIL_FROM with an approved sender and live testing. Do not publish to an app store until production gates in DEPLOYMENT.md have passed. Free-tier capacity and store costs must be assessed separately.
 
 This startup code requires persistent storage even if Railway is configured incorrectly. Avoid mounting over `/app`. Protect the persistent DB, implement secure backups and restore drills before accepting production accounts.
+
+## Recovery drill
+Run as uid 1000 from /app with headroom for a second copy. Use a unique private target each time.
+```
+node recovery.mjs backup /data/arena/arena.sqlite /data/arena/snapshot-001.sqlite
+node recovery.mjs restore /data/arena/snapshot-001.sqlite /data/arena/recovered-001.sqlite
+```
+Export encrypted backups to separate private storage and test retention. Same-volume snapshots alone cannot survive volume loss. Stop writes before recovery. Restore to a fresh private path only. Check owner, permissions and logs. Sessions, invitations, pending registrations and recovery codes are revoked. Reconcile newer ledger entries, deletions, suspensions and changed credentials before reopening. Preserve the previous database for rollback under the retention policy.

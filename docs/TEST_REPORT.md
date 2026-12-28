@@ -13,3 +13,6 @@
 - Actual external email delivery, live payments, the production cloud database and physical device behavior have not been tested.
 - Original car shell authored in Blender 4.3 and exported to FBX. The Blender preview is an art authoring check, not a Unity gameplay screenshot. Unity import/orientation/material and performance still need device checks. Athletes and venues remain procedural, not photorealistic.
 - The native client includes English/Swahili UI controls, verified signup, account centre, recovery-code generation/deletion and paged league standings. Unity compilation of alpha.3 is pending.
+
+## Storage recovery
+26/26 backend tests passed locally, including recovery to a fresh SQLite file. Live Railway volume persistence remains unverified. Unity Android QA build 2 succeeded. Build 3 was requested for the newer client.
