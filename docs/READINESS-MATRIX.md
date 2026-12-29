@@ -1,4 +1,4 @@
-# AKILI ARENA — traceability: audit 45 items, waves 1–2
+# AKILI ARENA — traceability: audit 45 items, waves 1–3
 QA #7 parent f1a1b45e041d2b1003d44589a6d544bdabaf528c. RC5 source candidate, not released.
 Statuses: **LOCAL** = scoped fix covered by local automated regression only; **CANDIDATE** = source change, full verification pending; **OPEN** = unresolved; **GATE** = external/device/owner verification required. None means production acceptance.
 All 45 outstanding items from the owner's December 29 audit are tracked. Preserve no real cash-out, no music, no paid spend without consent, no merge or release without approval. Payment and arcade-v2 features stay off by default.
@@ -6,19 +6,19 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | # | Audit requirement | Current evidence/status |
 |---|---|---|
 | 01 | New online racing | CANDIDATE: versioned 840 m authoritative control model, segregated lobbies, sequenced commands, TTL, two tracks, native rendering adaptation; local API/model tests. Four real-duration local HTTP clients all finished 840 m with 9/9 gates each, 4 ledger charges and balanced accounts. Feature off until actual Unity + staging multiplayer. Legacy event path unchanged. |
-| 02 | Boxing rule parity | OPEN: shared combat rules/score/timing. |
-| 03 | Sprint rhythm parity and variety | OPEN. |
+| 02 | Boxing rule parity | LOCAL: offline 45s fights, 10s rest, 170s cap, server damage/score/focus/stamina/counter semantics, eligibility and draw ordering. Portable C# harness verified new scoped cases; full online/Unity timing unresolved. |
+| 03 | Sprint rhythm parity and variety | LOCAL: offline 8-step pattern, 200m / 70s cap, correct/wrong stamina, cooldown, focus and eligibility; C# tests. Native upcoming three-step preview candidate. Actual touch/network parity pending. |
 | 04 | Rigged athlete models | CANDIDATE: actual 53-bone skinned clothed athlete FBX, Blender reimport + deformation test PASS, 7,896 vertices / 15,567 triangles all six meshes. Boxing and Sprint proof stills visually inspected; Unity import, runtime and player-device QA pending. |
 | 05 | Boxing animation and feedback | CANDIDATE: source guard, alternating punches, dodge/block/hit reactions, closer camera, gloves and bare-hand variants; Blender guard pose proof. Actual Unity animation/match/device verification open. |
 | 06 | Sprint animation and feedback | CANDIDATE: speed-driven skinned stride, torso/hip/knee/arm motion, closer camera and sprint start blocks; Blender sprint pose proof. Actual runtime cadence and foot contact/device feedback pending. |
 | 07 | Environments and art variety | CANDIDATE: original athlete outfit/gear, closer ring and track cameras and start blocks; venue variety and actual rendered environments still open. |
 | 08 | Physics/handling | CANDIDATE: server arcade model mirrors main offline dynamics; not full rigidbody/traction physics or device proof. |
-| 09 | Game menu presentation | OPEN. |
-| 10 | Interactive tutorial | CANDIDATE: guide describes new racing vs legacy league controls; interactive tutorial absent. |
+| 09 | Game menu presentation | CANDIDATE: sport-specific training setup with artwork and concise guide, dedicated device settings; actual Unity screens not verified. |
+| 10 | Interactive tutorial | CANDIDATE: guide describes new racing vs legacy league controls; Boxing/Sprint now have dedicated training setup and guided practice, locked invalid controls and upcoming rhythm sequence; interactive step-by-step tutorial still absent. |
 | 11 | Cosmetics ownership and preview | CANDIDATE: native owned/equipped indicators, disabled unavailable actions; asset preview and device QA pending. |
-| 12 | Detailed match results | CANDIDATE: v2 results display correct gates and reward; detailed analytics still open. |
-| 13 | Sound effects, haptics, mute | OPEN; no music requested. |
-| 14 | Persistent settings | OPEN. |
+| 12 | Detailed match results | CANDIDATE: v2 results display correct gates and reward; offline Boxing HP/points and Sprint distance/correct/misses/DNF added; detailed online analytics still open. |
+| 13 | Sound effects, haptics, mute | CANDIDATE: existing original racing non-music effects and new persisted global mute; sport-specific sound/haptics and physical tests open. |
+| 14 | Persistent settings | CANDIDATE: local language, sound mute, target FPS, gas mode, track, difficulty; device restart test pending. |
 | 15 | Complete bilingual UI | OPEN. |
 | 16 | Physical performance/accessibility | GATE: no current physical Android or Unity editor. |
 | 17 | Online input latency/ack | CANDIDATE: v2 control snapshots sequence/expiry and 100 ms send, 200 ms state polls; HTTP remains, legacy unchanged, no physical network timing. |
@@ -45,10 +45,12 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 38 | Operations dashboard | CANDIDATE: distinguish deletion states, league duplication guard, audit; broader operations open. |
 | 39 | Backup/restore & monitoring | GATE: existing local restore passes; production backup/restore unverified. |
 | 40 | Live signed-in/physical/capacity tests | GATE: production not modified; local test suite and 4-client local HTTP race only. |
-| 41 | Release/QA signing | GATE: source only, existing QA7 preserved; no new Unity build. |
+| 41 | Release/QA signing | GATE: QA7 preserved; approved free QA8 queued for prior revision 8bc1331. New wave 3 not included; actual QA8 result, signing/upgrade test pending. |
 | 42 | Versioning | CANDIDATE: RC5 version/build code10 in source; signing/upgrade compatibility untested. |
 | 43 | Android/iOS store acceptance | GATE: device, publishing eligibility, current app policies/signing; no store actions. |
 | 44 | Automated release/test gates | CANDIDATE: five added backend regression cases plus four arcade cases; browser acceptance harness written but cannot execute without installed Chromium. CI/physical gates remain. |
 | 45 | Player-facing funnel | OPEN. |
 
 Backend: run `cd backend && npm test`, 40/40 passed against the fetched exact tree. Four-client real-duration local race: `node backend/qa/arcade-four-clients.mjs` passed, all 4 reached 840 m with 9/9 gates, virtual rewards 30/15/5/0 and 4 ledger entry fees; 408 accepted inputs; wallet/ledger balanced. Not a production/device test. Browser QA: `node backend/qa/account-browser.mjs` with installed Playwright Chromium; no real provider; launch failed because browser binary absent, permitted official Playwright download received 403. Do not interpret harness creation as successful execution. Unity native source changes are not compiled or rendered in this environment. Previous QA #7 success does not apply to RC5. No merge, deployment, live signup, payment, data change, migration, paid upgrade or build performed. Wave 2: see [ATHLETE-REALISM-PASS.md](ATHLETE-REALISM-PASS.md) for pinned CC0 source, competitor benchmark, 53-bone imported FBX proof and 12 Unity C# syntax parses (not compilation). Backend rerun 40/40. User will test actual APK on phone; no phone result yet.
+
+Wave 3: 56/56 executable portable C# model checks (official .NET SDK 8.0.428 verified SHA-512; Unity resource lookup stub only), 40/40 backend Node tests on isolated candidate, 14 C# syntax parses (not Unity compilation). Main concurrently advanced to b49d7d6a1a721ea51aabcb0db83ed49c321948a5, 45/45 local Node tests of that separate main tree; explicit-base merge-tree found overlapping package, account HTML/JS, server and release test changes. Main has separate help/operations/recovery changes; no merged validation or production readiness claim. No backend changes in wave 3; main untouched. See [PRACTICE-PARITY-PASS.md](PRACTICE-PARITY-PASS.md).

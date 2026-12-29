@@ -86,12 +86,12 @@ namespace AkiliArena {
         }
         void RenderRaceSetup(bool online=false){
             Label(root,Local("SPEED RACING • CHAGUA CIRCUIT","SPEED RACING • CHOOSE CIRCUIT"),32,White,new Vector2(.04f,.74f),new Vector2(.96f,.85f),TextAnchor.MiddleCenter);
-            Btn(root,"NEON CIRCUIT",new Vector2(.06f,.54f),new Vector2(.48f,.70f),()=>{arcadeTrack=0;Render(online?"onlineRaceSetup":"raceSetup");},arcadeTrack==0);
-            Btn(root,"SUNSET RIDGE",new Vector2(.52f,.54f),new Vector2(.94f,.70f),()=>{arcadeTrack=1;Render(online?"onlineRaceSetup":"raceSetup");},arcadeTrack==1);
-            Btn(root,Local("MANUAL GASI","MANUAL GAS"),new Vector2(.06f,.40f),new Vector2(.48f,.52f),()=>{autoGas=false;Render(online?"onlineRaceSetup":"raceSetup");},!autoGas);
-            Btn(root,Local("AUTO GASI","AUTO GAS"),new Vector2(.52f,.40f),new Vector2(.94f,.52f),()=>{autoGas=true;Render(online?"onlineRaceSetup":"raceSetup");},autoGas);
-            Btn(root,Local("30 FPS • GRAPHICS NYEPESI","30 FPS • LIGHT GRAPHICS"),new Vector2(.06f,.28f),new Vector2(.48f,.385f),()=>{ecoGraphics=true;Render(online?"onlineRaceSetup":"raceSetup");},ecoGraphics);
-            Btn(root,Local("60 FPS • VIVULI","60 FPS • SHADOWS"),new Vector2(.52f,.28f),new Vector2(.94f,.385f),()=>{ecoGraphics=false;Render(online?"onlineRaceSetup":"raceSetup");},!ecoGraphics);
+            Btn(root,"NEON CIRCUIT",new Vector2(.06f,.54f),new Vector2(.48f,.70f),()=>{arcadeTrack=0;SaveGamePreferences();Render(online?"onlineRaceSetup":"raceSetup");},arcadeTrack==0);
+            Btn(root,"SUNSET RIDGE",new Vector2(.52f,.54f),new Vector2(.94f,.70f),()=>{arcadeTrack=1;SaveGamePreferences();Render(online?"onlineRaceSetup":"raceSetup");},arcadeTrack==1);
+            Btn(root,Local("MANUAL GASI","MANUAL GAS"),new Vector2(.06f,.40f),new Vector2(.48f,.52f),()=>{autoGas=false;SaveGamePreferences();Render(online?"onlineRaceSetup":"raceSetup");},!autoGas);
+            Btn(root,Local("AUTO GASI","AUTO GAS"),new Vector2(.52f,.40f),new Vector2(.94f,.52f),()=>{autoGas=true;SaveGamePreferences();Render(online?"onlineRaceSetup":"raceSetup");},autoGas);
+            Btn(root,Local("30 FPS • GRAPHICS NYEPESI","30 FPS • LIGHT GRAPHICS"),new Vector2(.06f,.28f),new Vector2(.48f,.385f),()=>{ecoGraphics=true;SaveGamePreferences();Render(online?"onlineRaceSetup":"raceSetup");},ecoGraphics);
+            Btn(root,Local("60 FPS • VIVULI","60 FPS • SHADOWS"),new Vector2(.52f,.28f),new Vector2(.94f,.385f),()=>{ecoGraphics=false;SaveGamePreferences();Render(online?"onlineRaceSetup":"raceSetup");},!ecoGraphics);
             int record=PlayerPrefs.GetInt(RaceBestKey(),0);
             Label(root,online?Local("ONLINE • Ada 10 AC mechi ikianza","ONLINE • 10 AC when match starts"):levels[practiceLevel]+"  •  "+(record>0?Local("REKODI ","BEST ")+FormatRaceTime(record):Local("WEKA REKODI MPYA","SET YOUR FIRST RECORD")),20,Gold,new Vector2(.08f,.225f),new Vector2(.92f,.275f),TextAnchor.MiddleCenter);
             Btn(root,"Rudi",new Vector2(.16f,.08f),new Vector2(.41f,.215f),()=>Render(online?"home":"practice"));

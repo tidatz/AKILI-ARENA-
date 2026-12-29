@@ -19,7 +19,7 @@ namespace AkiliArena {
             if(FindFirstObjectByType<ArenaClient>()==null)new GameObject("Akili Arena").AddComponent<ArenaClient>();
         }
         void Awake() {
-            english=PlayerPrefs.GetString("ArenaLanguage","sw")=="en";Application.targetFrameRate=60; Screen.sleepTimeout=SleepTimeout.SystemSetting; endpoint=ArenaConfig.Endpoint;
+            english=PlayerPrefs.GetString("ArenaLanguage","sw")=="en";LoadGamePreferences();Application.targetFrameRate=ecoGraphics?30:60; Screen.sleepTimeout=SleepTimeout.SystemSetting; endpoint=ArenaConfig.Endpoint;
             if(FindFirstObjectByType<EventSystem>()==null)new GameObject("Event System",typeof(EventSystem),typeof(StandaloneInputModule));
             font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var go=new GameObject("Arena Canvas",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
@@ -61,12 +61,12 @@ namespace AkiliArena {
             Label(root,Local("Chagua ugumu, kisha mchezo. Coins na LP hazibadiliki.","Choose difficulty, then a game. Coins and LP stay unchanged."),22,Muted,new Vector2(.06f,.64f),new Vector2(.95f,.73f));
             for(int i=0;i<4;i++){
                 int n=i;float x=.06f+i*.225f;
-                Btn(root,levels[i],new Vector2(x,.49f),new Vector2(x+.205f,.61f),()=>{practiceLevel=n;Render("practice");},i==practiceLevel);
+                Btn(root,levels[i],new Vector2(x,.49f),new Vector2(x+.205f,.61f),()=>{practiceLevel=n;SaveGamePreferences();Render("practice");},i==practiceLevel);
             }
             string[] modes={"racing","boxing","sprint"};
             for(int i=0;i<3;i++){
                 string m=modes[i];float x=.06f+i*.30f;
-                Btn(root,ModeName(m)+"\n"+(m=="racing"?Local("DRIVE • 3 BOTS","DRIVE • 3 BOTS"):i==1?"1 BOT":"3 BOTS"),new Vector2(x,.25f),new Vector2(x+.28f,.44f),()=>{if(m=="racing")Render("raceSetup");else BeginSolo(m);},true);
+                Btn(root,ModeName(m)+"\n"+(m=="racing"?Local("DRIVE • 3 BOTS","DRIVE • 3 BOTS"):i==1?"1 BOT":"3 BOTS"),new Vector2(x,.25f),new Vector2(x+.28f,.44f),()=>{if(m=="racing")Render("raceSetup");else {setupSport=m;Render("sportSetup");}},true);
             }
             Btn(root,"Rudi",new Vector2(.35f,.09f),new Vector2(.65f,.21f),ClosePractice);
         }
@@ -76,7 +76,7 @@ namespace AkiliArena {
             if(receivedAt>0&&Time.unscaledTime>receivedAt&&!networkIssue){
                 receivedAt=0;error="";uiDirty=true;
             }
-            if(screen=="practice"||screen=="raceSetup")return;
+            if(screen=="practice"||screen=="raceSetup"||screen=="sportSetup")return;
             if(practice!=null){
                 if(!Application.isFocused)return;
                 if(IsArcade)ReadArcadeInput();
@@ -141,22 +141,27 @@ namespace AkiliArena {
         void Clear() {foreach(Transform child in root){child.gameObject.SetActive(false);Destroy(child.gameObject);} }
         void Render(string page) {
             ResetArcadeInput();
-            if(page!="recovery")recoverySecret=null;if(page!="login")registering=false;screen=page;Clear();leagueJoinButtons.Clear();buyButtons.Clear();equipButtons.Clear();wallet=null;status=null;scoreboard=null;challenger=null;
+            if(page!="recovery")recoverySecret=null;if(page!="login")registering=false;screen=page;Clear();leagueJoinButtons.Clear();buyButtons.Clear();equipButtons.Clear();sportControls.Clear();sportHealth=null;sportStamina=null;sportFocus=null;sportVitalText=null;wallet=null;status=null;scoreboard=null;challenger=null;
             bool match=page=="match";world.SetVisible(match);
-            Application.targetFrameRate=IsArcade&&(match||page=="lobby")&&ecoGraphics?30:60;world.SetArcadePerformance(ecoGraphics);
+            Application.targetFrameRate=ecoGraphics?30:60;world.SetArcadePerformance(ecoGraphics);
             Screen.sleepTimeout=match||page=="lobby"?SleepTimeout.NeverSleep:SleepTimeout.SystemSetting;
             if(page=="login")receivedAt=0;
             var bg=Block(root,"Backdrop",Vector2.zero,Vector2.one,match?new Color(0,0,0,0):Navy);bg.GetComponent<Image>().raycastTarget=false;
             top=Block(root,"Top bar",new Vector2(0,.875f),Vector2.one,Panel);
             Label(top,"AKILI ARENA",32,Accent,new Vector2(.035f,0),new Vector2(.35f,1));
-            if(page=="login"||page=="home")Btn(top,english?"SW":"EN",new Vector2(.35f,.15f),new Vector2(.45f,.85f),ToggleLanguage);
-            wallet=Label(top,page=="login"?"v"+Application.version:"",23,Gold,new Vector2(.48f,0),new Vector2(.97f,1),TextAnchor.MiddleRight);
+            if(page=="login"||page=="home"){
+                Btn(top,english?"SW":"EN",new Vector2(.35f,.15f),new Vector2(.42f,.85f),ToggleLanguage);
+                Btn(top,Local("Mipangilio","Settings"),new Vector2(.43f,.15f),new Vector2(.56f,.85f),()=>{settingsBack=page;Render("settings");});
+            }
+            wallet=Label(top,page=="login"?"v"+Application.version:"",23,Gold,new Vector2(.58f,0),new Vector2(.97f,1),TextAnchor.MiddleRight);
             status=Label(root,error,20,Muted,new Vector2(.035f,.01f),new Vector2(.965f,.07f),TextAnchor.MiddleCenter);
             wallet.resizeTextForBestFit=true;wallet.resizeTextMinSize=14;wallet.resizeTextMaxSize=23;
             status.resizeTextForBestFit=true;status.resizeTextMinSize=13;status.resizeTextMaxSize=20;
-            if(page=="guide"){Guide();}
+            if(page=="settings"){RenderSettingsPage();}
+            else if(page=="guide"){Guide();}
             else if(page=="practice"){SoloMenu();}
             else if(page=="raceSetup"){RenderRaceSetup();}
+            else if(page=="sportSetup"){RenderSportSetup();}
             else if(page=="onlineRaceSetup"){RenderRaceSetup(true);}
             else if(page=="login"){
                 AccessPanel();
@@ -222,24 +227,25 @@ namespace AkiliArena {
                 else Btn(root,"Ondoka kwenye lobby",new Vector2(.30f,.12f),new Vector2(.70f,.24f),()=>LeaveRoom(true,false));
             }else if(page=="match"){
                 if(IsArcade){RenderArcadeHud();uiDirty=true;return;}
-                var hud=Block(root,"HUD",new Vector2(.025f,.59f),new Vector2(.30f,.86f),Panel);
+                var mode=state.room.mode;
+                var hud=Block(root,"HUD",new Vector2(.025f,.59f),new Vector2(.30f,.86f),Panel);Round(hud);
                 scoreboard=Label(hud,"",19,White,new Vector2(.04f,.04f),new Vector2(.96f,.96f),TextAnchor.UpperLeft);
+                if(mode=="boxing"||mode=="sprint")RenderSportVitals();
                 bottom=Block(root,"Controls",new Vector2(.04f,.08f),new Vector2(.96f,.27f),new Color32(9,22,36,230));
                 challenger=Label(root,"",25,White,new Vector2(.25f,.28f),new Vector2(.75f,.38f),TextAnchor.MiddleCenter);
                 challenger.resizeTextForBestFit=true;challenger.resizeTextMinSize=14;challenger.resizeTextMaxSize=25;
                 Btn(root,"Acha",new Vector2(.86f,.76f),new Vector2(.98f,.85f),()=>Render("confirmLeave"));
-                var mode=state.room.mode;
                 if(mode=="racing"){
                     for(int i=0;i<3;i++){int choice=i;Btn(bottom,T("Chaguo ")+(i+1),new Vector2(i*.20f,0),new Vector2((i+1)*.20f-.01f,1),()=>{var g=state?.room?.challenge;if(practice!=null){practice.Press("gate",choice);uiDirty=true;}else if(g!=null)Input(JsonUtility.ToJson(new GateAction{action="gate",value=choice,challengeId=g.id,roomId=state.room.id,requestId=Guid.NewGuid().ToString("N")}));});}
                     Btn(bottom,"BOOST",new Vector2(.61f,0),new Vector2(.80f,1),()=>ActionInput("boost"),true);
                     Btn(bottom,"BRAKE",new Vector2(.81f,0),new Vector2(1,1),()=>ActionInput("brake"));
                 }else if(mode=="boxing"){
                     string[] acts={"attack","block","dodge","counter","focus"};string[] names={"PUNCH","BLOCK","DODGE","COUNTER","FOCUS"};
-                    for(int i=0;i<acts.Length;i++){string action=acts[i];Btn(bottom,names[i],new Vector2(i*.20f,0),new Vector2((i+1)*.20f-.01f,1),()=>ActionInput(action),i==0);}
+                    for(int i=0;i<acts.Length;i++){string action=acts[i];sportControls[action]=Btn(bottom,names[i],new Vector2(i*.20f,0),new Vector2((i+1)*.20f-.01f,1),()=>ActionInput(action),i==0);}
                 }else{
-                    Btn(bottom,"LEFT",new Vector2(0,0),new Vector2(.32f,1),()=>Step("L"));
-                    Btn(bottom,"RIGHT",new Vector2(.34f,0),new Vector2(.66f,1),()=>Step("R"));
-                    Btn(bottom,"BOOST",new Vector2(.68f,0),Vector2.one,()=>ActionInput("boost"),true);
+                    sportControls["L"]=Btn(bottom,"LEFT",new Vector2(0,0),new Vector2(.32f,1),()=>Step("L"));
+                    sportControls["R"]=Btn(bottom,"RIGHT",new Vector2(.34f,0),new Vector2(.66f,1),()=>Step("R"));
+                    sportControls["boost"]=Btn(bottom,"BOOST",new Vector2(.68f,0),Vector2.one,()=>ActionInput("boost"),true);
                 }
             }else if(page=="confirmLeave"){
                 Label(root,practice!=null?Local("Unataka kuacha mazoezi?","Leave practice?"):state?.room?.friendly==true?"Mechi ya kirafiki: ukiondoka, hutapata nafasi kwenye matokeo.":"Ukiondoka mechi ikiendelea, entry coins hazitarudishwa.",27,White,new Vector2(.1f,.48f),new Vector2(.9f,.73f),TextAnchor.MiddleCenter);
@@ -342,7 +348,7 @@ namespace AkiliArena {
             if(screen=="onlineRaceSetup"&&r==null)return;
             if(screen=="leagues"&&r==null){UpdateLeagueButtons();return;}
             if(screen=="shop"&&r==null){UpdateShop();return;}
-            if(screen=="login"||screen=="guide"&&r==null||screen=="confirmLeave"&&desired=="match"||r==null&&(screen=="shop"||screen=="leaderboard"||screen=="leagues"||screen=="leagueRanks"||screen=="account"||screen=="password"||screen=="delete"||screen=="recovery"))return;
+            if(screen=="login"||screen=="settings"&&r==null||screen=="guide"&&r==null||screen=="confirmLeave"&&desired=="match"||r==null&&(screen=="shop"||screen=="leaderboard"||screen=="leagues"||screen=="leagueRanks"||screen=="account"||screen=="password"||screen=="delete"||screen=="recovery"))return;
             if(screen!=desired){Render(desired);return;}
             if(r==null){
                 if(screen=="home"&&dailyButton!=null&&dailyButton.interactable==state.dailyClaimed){
@@ -373,7 +379,10 @@ namespace AkiliArena {
                         "\n"+string.Join("\n",r.results.Select((p,i)=>"#"+p.rank+"  "+p.name+"  •  "+p.correct+"/"+ArcadeRaceDrive.GateCount+Local(" sahihi"," correct")))+
                         "\n"+Local("Rekodi hii ni ya kifaa hiki tu; coins na LP hazijabadilika.","Local device record only; coins and LP unchanged.");return;
                 }
-                scoreboard.text=string.Join("\n",r.results.Select(p=>"#"+p.rank+"   "+p.name+"    "+(r.mode=="boxing"?p.score+" pts":p.correct+Local(" sahihi"," correct"))))+"\n"+Local("Coins na LP hazijabadilika.","Coins and LP unchanged.");return;
+                scoreboard.text=string.Join("\n",r.results.Select(p=>{
+                    var athlete=r.players.First(x=>x.id==p.id);
+                    return "#"+p.rank+"  "+p.name+"   "+(r.mode=="boxing"?p.score+" pts • "+athlete.health+" HP":Mathf.RoundToInt(athlete.progress)+"m • "+athlete.correct+Local(" sahihi"," correct")+" / "+athlete.wrong+Local(" makosa"," misses")+(athlete.finished?"":" • DNF"))+(!p.eligible?Local(" • HAKUSHIRIKI"," • INACTIVE"):"");
+                }))+"\n"+Local("Coins na LP hazijabadilika.","Coins and LP unchanged.");return;
             }
             if(screen=="lobby"&&scoreboard!=null){
                 int need=Math.Max(0,r.min-r.players.Length);
@@ -390,10 +399,14 @@ namespace AkiliArena {
                 if(self==null)return;
                 world.Apply(r,state.user.id,ActiveDrive);
                 if(IsArcade){RefreshArcadeHud();return;}
+                UpdateSportControls(r,self);
                 if(scoreboard!=null)scoreboard.text=ModeName(r.mode)+"\n"+(self.forfeit?"FORFEIT\n":"")+"Focus "+self.focus+"%  |  Stamina "+self.stamina+"%\n"+(r.mode=="boxing"?"Health "+self.health+"%  |  R"+r.round+" "+r.phase:"Distance "+Mathf.RoundToInt(self.progress)+" / "+r.distance+"m")+"\n"+string.Join("\n",r.players.OrderByDescending(p=>r.mode=="boxing"?p.score:p.progress).Take(6).Select(p=>p.name+"  "+(r.mode=="boxing"?p.score:p.progress).ToString("0")));
                 if(challenger!=null){
                     if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?T("Lenga ")+GateLabel(g.target)+"     1: "+GateLabel(g.choices[0])+"   2: "+GateLabel(g.choices[1])+"   3: "+GateLabel(g.choices[2]):T("Subiri gate inayofuata");}
-                    else if(r.mode=="sprint"&&r.pattern?.Length>0)challenger.text=T("Hatua inayofuata: ")+r.pattern[self.stepIndex%r.pattern.Length];
+                    else if(r.mode=="sprint"&&r.pattern?.Length>0){
+                        string[] upcoming=Enumerable.Range(0,4).Select(i=>r.pattern[(self.stepIndex+i)%r.pattern.Length]).ToArray();
+                        challenger.text=Local("SASA: ","NOW: ")+(upcoming[0]=="L"?"LEFT":"RIGHT")+"  •  "+Local("ZINAZOFUATA: ","NEXT: ")+string.Join("  ",upcoming.Skip(1));
+                    }
                     else if(r.mode=="boxing"&&r.players.Length==2){
                         var other=r.players[0].id==self.id?r.players[1]:r.players[0];
                         challenger.text=(practice!=null?"BOT  ":Local("Mpinzani  ","Opponent  "))+other.health+" HP  •  "+(r.phase=="rest"?T("Pumzika"):self.counter?T("COUNTER sasa!"):other.block?"BLOCK":other.dodge?"DODGE":Local("Ngumi","Fight"))+"  "+((r.roundEnds-state.serverTime+999)/1000)+"s";

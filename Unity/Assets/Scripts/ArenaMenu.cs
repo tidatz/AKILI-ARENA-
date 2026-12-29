@@ -4,12 +4,87 @@ using UnityEngine.UI;
 namespace AkiliArena {
     public partial class ArenaClient {
         bool registering,networkIssue;
+        bool effectsEnabled=true;
+        string settingsBack="login",setupSport="boxing";
+        Image sportHealth,sportStamina,sportFocus;
+        Text sportVitalText;
+        void RenderSportVitals(){
+            var vital=Block(root,"Live athlete condition",new Vector2(.72f,.57f),new Vector2(.98f,.74f),Panel);Round(vital);
+            sportVitalText=Strong(vital,"",18,White,new Vector2(.05f,.70f),new Vector2(.95f,.96f));
+            sportHealth=Meter(vital,"Health or distance",new Vector2(.06f,.52f),new Vector2(.94f,.65f),new Color32(90,216,144,255));
+            sportStamina=Meter(vital,"Stamina",new Vector2(.06f,.32f),new Vector2(.94f,.45f),Accent);
+            sportFocus=Meter(vital,"Focus",new Vector2(.06f,.12f),new Vector2(.94f,.25f),Gold);
+        }
+        void RenderSportSetup(){
+            bool boxing=setupSport=="boxing";
+            Strong(root,boxing?"MIND BOXING":"SPRINT BATTLE",36,White,new Vector2(.05f,.75f),new Vector2(.95f,.85f));
+            var poster=Block(root,"Sport artwork",new Vector2(.05f,.24f),new Vector2(.43f,.72f),Panel);Round(poster);Poster(poster,boxing?1:2,Vector2.zero,Vector2.one);
+            Strong(poster,levels[practiceLevel]+" • "+Local("BURE","FREE"),24,Accent,new Vector2(.06f,.06f),new Vector2(.94f,.25f));
+            var steps=Block(root,"Training plan",new Vector2(.46f,.24f),new Vector2(.95f,.72f),Panel);Round(steps);
+            string[] instructions=boxing?new[]{
+                Local("1. PUNCH huongeza pointi.","1. PUNCH earns points."),
+                Local("2. BLOCK / DODGE hufungua COUNTER.","2. BLOCK / DODGE unlock COUNTER."),
+                Local("3. FOCUS 100% hurejesha nguvu.","3. FOCUS at 100% restores stamina.")
+            }:new[]{
+                Local("1. Fuata LEFT au RIGHT inavyoonyeshwa.","1. Follow LEFT or RIGHT as shown."),
+                Local("2. Zuia makosa; nguvu ikipungua, pumzika.","2. Avoid errors; rest to regain stamina."),
+                Local("3. BOOST hufunguka focus ikifika 100%.","3. BOOST unlocks at 100% focus.")
+            };
+            for(int i=0;i<instructions.Length;i++){
+                float y=.68f-i*.3f;Strong(steps,instructions[i],22,White,new Vector2(.06f,y),new Vector2(.94f,y+.28f));
+            }
+            Btn(root,"Rudi",new Vector2(.06f,.08f),new Vector2(.43f,.20f),()=>Render("practice"));
+            Btn(root,Local("ANZA MAZOEZI","START PRACTICE"),new Vector2(.46f,.08f),new Vector2(.95f,.20f),()=>BeginSolo(setupSport),true);
+        }
+        readonly System.Collections.Generic.Dictionary<string,Button> sportControls=new System.Collections.Generic.Dictionary<string,Button>();
+        void LoadGamePreferences(){
+            effectsEnabled=PlayerPrefs.GetInt("ArenaEffects",1)!=0;
+            autoGas=PlayerPrefs.GetInt("ArenaAutoGas",0)!=0;
+            ecoGraphics=PlayerPrefs.GetInt("ArenaEcoGraphics",0)!=0;
+            practiceLevel=Mathf.Clamp(PlayerPrefs.GetInt("ArenaPracticeLevel",1),0,3);
+            arcadeTrack=Mathf.Clamp(PlayerPrefs.GetInt("ArenaTrack",0),0,1);
+            AudioListener.volume=effectsEnabled?1f:0f;
+        }
+        void SaveGamePreferences(){
+            PlayerPrefs.SetInt("ArenaEffects",effectsEnabled?1:0);
+            PlayerPrefs.SetInt("ArenaAutoGas",autoGas?1:0);
+            PlayerPrefs.SetInt("ArenaEcoGraphics",ecoGraphics?1:0);
+            PlayerPrefs.SetInt("ArenaPracticeLevel",practiceLevel);
+            PlayerPrefs.SetInt("ArenaTrack",arcadeTrack);
+            PlayerPrefs.Save();AudioListener.volume=effectsEnabled?1f:0f;
+        }
+        void RenderSettingsPage(){
+            Strong(root,Local("Mipangilio ya mchezo","Game settings"),36,White,new Vector2(.06f,.75f),new Vector2(.94f,.85f));
+            Strong(root,Local("Hifadhi chaguo kwenye kifaa hiki tu.","Preferences are saved on this device only."),22,Muted,new Vector2(.06f,.67f),new Vector2(.94f,.75f));
+            Btn(root,Local("Sauti za mchezo: ","Sound effects: ")+(effectsEnabled?Local("WASHA","ON"):Local("ZIMWA","OFF")),new Vector2(.06f,.49f),new Vector2(.48f,.63f),()=>{effectsEnabled=!effectsEnabled;SaveGamePreferences();Render("settings");},effectsEnabled);
+            Btn(root,ecoGraphics?Local("Grafiki nyepesi • 30 FPS","Light graphics • 30 FPS"):Local("Grafiki • 60 FPS","Graphics • 60 FPS"),new Vector2(.52f,.49f),new Vector2(.94f,.63f),()=>{ecoGraphics=!ecoGraphics;SaveGamePreferences();Render("settings");});
+            Btn(root,autoGas?Local("Mbio: GASI AUTO","Racing: AUTO GAS"):Local("Mbio: GASI MANUAL","Racing: MANUAL GAS"),new Vector2(.06f,.31f),new Vector2(.48f,.45f),()=>{autoGas=!autoGas;SaveGamePreferences();Render("settings");},autoGas);
+            Btn(root,english?"Language: English":"Lugha: Kiswahili",new Vector2(.52f,.31f),new Vector2(.94f,.45f),ToggleLanguage);
+            Btn(root,"Rudi",new Vector2(.35f,.10f),new Vector2(.65f,.23f),()=>Render(settingsBack),true);
+        }
+        void UpdateSportControls(Room room,Athlete self){
+            bool active=room.status=="active"&&!self.forfeit&&!self.finished;
+            if(sportVitalText!=null){
+                sportVitalText.text=(room.mode=="boxing"?"HP "+self.health+"%":Mathf.RoundToInt(self.progress)+"/"+room.distance+"m")+" • "+Local("NGUVU ","STA ")+self.stamina+"%";
+                SetMeter(sportHealth,room.mode=="boxing"?self.health/100f:self.progress/Mathf.Max(1,room.distance));
+                SetMeter(sportStamina,self.stamina/100f);SetMeter(sportFocus,self.focus/100f);
+            }
+            void Enable(string key,bool enabled){if(sportControls.TryGetValue(key,out var button))button.interactable=active&&enabled;}
+            if(room.mode=="boxing"){
+                bool fight=room.phase=="fight"&&self.health>0;
+                Enable("attack",fight&&self.stamina>=7);Enable("block",fight&&self.stamina>=3);
+                Enable("dodge",fight&&self.stamina>=6);Enable("counter",fight&&self.counter&&self.stamina>=8);
+                Enable("focus",fight&&self.focus>=100);
+            }else if(room.mode=="sprint"){
+                Enable("L",true);Enable("R",true);Enable("boost",self.focus>=100&&!self.boost);
+            }
+        }
         float receivedAt;
         Button dailyButton;
         string Tip(string mode){
             if(mode=="racing")return Local("Mbio mpya: geuza kupitia njia yenye alama sahihi, tumia gasi, breki na NITRO. Ligi za zamani: chagua alama kisha BOOST.","New racing: steer through the correct checkpoint lane, use gas, brake and NITRO. Legacy leagues: match the symbol, then BOOST.");
             if(mode=="sprint")return Local("L ni LEFT, R ni RIGHT. Pumzika nguvu zikipungua.","Tap LEFT for L, RIGHT for R. Rest to regain stamina.");
-            return Local("Zuia kwa BLOCK au kwepa kwa DODGE. Jibu kwa COUNTER.","BLOCK or DODGE, then strike with COUNTER.");
+            return Local("Zuia au kwepa, kisha COUNTER ikiwaka. FOCUS ukijaza 100%.","Block or dodge, then use COUNTER when available. FOCUS at 100%.");
         }
         void Guide(){
             Strong(root,Local("Jinsi ya kucheza","How to play"),34,White,new Vector2(.05f,.745f),new Vector2(.94f,.85f));

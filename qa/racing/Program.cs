@@ -56,12 +56,40 @@ static class Program {
         // Regression: existing other two offline sports must still finish and have no rewards.
         foreach(string mode in new[]{"boxing","sprint"})for(int level=0;level<4;level++){
             var session=new PracticeSession(mode,level,true,500+level);var r=session.view.room;var self=r.players[0];
-            for(int tick=0;tick<2600&&r.status!="done";tick++){
+            for(int tick=0;tick<3600&&r.status!="done";tick++){
                 session.Advance(.05f);if(r.status!="active")continue;
                 if(mode=="sprint")session.Press(r.pattern[self.stepIndex%r.pattern.Length]);else if(tick%12==0)session.Press("attack");
             }
             Assert(r.status=="done"&&r.results.All(x=>x.reward==0)&&(mode=="boxing"?self.score>0:self.correct>0),mode+" level "+level+" unchanged offline path");
         }
+        // Offline rules mirror the existing authoritative server. Isolate the player before any bot move.
+        var boxing=new PracticeSession("boxing",0,true,321);var fight=boxing.view.room;
+        while(fight.status!="active")boxing.Advance(.05f);
+        Assert(fight.roundEnds-fight.startAt==45000&&fight.endsAt-fight.startAt==170000,"Boxing 45-second rounds and authoritative match timeout");
+        var boxer=fight.players[0];var opponent=fight.players[1];
+        boxing.Press("focus");
+        Assert(boxer.focus==0&&boxer.stamina==100,"Focus is locked until earned");
+        boxing.Press("attack");
+        Assert(boxer.score==2&&boxer.correct==1&&boxer.focus==9&&opponent.health==93&&boxer.stamina==93,"Normal punch: damage 7, points 2, focus 9, stamina 7");
+        boxing.Press("attack");
+        Assert(boxer.score==2&&opponent.health==93,"Boxing cooldown rejects second immediate punch");
+        for(int i=0;i<10;i++)boxing.Advance(.05f);
+        boxing.Press("counter");
+        Assert(opponent.health==93&&boxer.score==2,"Counter needs a live defensive window");
+        var sprint=new PracticeSession("sprint",0,true,322);var running=sprint.view.room;
+        while(running.status!="active")sprint.Advance(.05f);
+        Assert(running.distance==200&&running.endsAt-running.startAt==70000&&running.pattern.Length==8,"Sprint distance, timeout and pattern match online");
+        var runner=running.players[0];string first=running.pattern[0];
+        sprint.Press(first=="L"?"R":"L");
+        Assert(runner.wrong==1&&runner.stepIndex==0&&runner.correct==0&&runner.stamina==98,"Wrong stride costs stamina and does not advance pattern");
+        sprint.Press(first);
+        Assert(runner.correct==0,"Immediate sprint input is rejected");
+        for(int i=0;i<4;i++)sprint.Advance(.05f);
+        sprint.Press(first);
+        Assert(runner.correct==1&&runner.stepIndex==1&&runner.focus==5,"Correct stride advances once and earns focus");
+        var idle=new PracticeSession("sprint",0,true,323);
+        for(int i=0;i<1500&&idle.view.room.status!="done";i++)idle.Advance(.05f);
+        Assert(idle.view.room.status=="done"&&!idle.view.room.results.Single(x=>x.id=="local0").eligible&&idle.view.room.results.All(x=>x.reward==0),"Idle sprint has no eligibility or economic reward");
         Console.WriteLine(checks+" checks passed.");
     }
 }
