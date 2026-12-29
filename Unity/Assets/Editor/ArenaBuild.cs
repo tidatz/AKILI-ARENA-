@@ -74,12 +74,13 @@ namespace AkiliArena.Editor {
                 var self=r.players[0];
                 session.Press("attack");
                 if(r.status!="countdown"||self.score!=0||r.players.Length!=(mode=="boxing"?2:4))throw new Exception("Invalid practice lobby");
-                for(int tick=0;tick<2600&&r.status!="done";tick++){
+                for(int tick=0;tick<2700&&r.status!="done";tick++){
                     session.Advance(.05f);
                     if(r.status!="active")continue;
                     if(mode=="racing"){
-                        var g=r.challenge;
-                        session.Press("gate",Array.IndexOf(g.choices,g.target));
+                        if(tick<100){
+                            if(self.progress!=0)throw new Exception("Throttle released but car moved");
+                        }else session.drive.player=session.drive.Pilot(0);
                         session.Press("boost");
                     }else if(mode=="sprint")session.Press(r.pattern[self.stepIndex%r.pattern.Length]);
                     else if(tick%12==0)session.Press("attack");
@@ -88,6 +89,7 @@ namespace AkiliArena.Editor {
                     session.view.user.coins!=0||session.view.user.lp!=0||session.view.user.xp!=0||
                     (mode=="boxing"?self.score==0:self.correct==0))throw new Exception("Practice simulation failed "+mode+level);
                 foreach(var result in r.results)if(result.reward!=0)throw new Exception("Rewards forbidden in practice");
+                if(mode=="racing"&&!self.finished)throw new Exception("Pilot did not finish");
                 if(mode!="boxing"&&r.players[1].progress<=0)throw new Exception("Inactive practice rival");
             }
             Debug.Log("AKILI PRACTICE PASSED 12/12");

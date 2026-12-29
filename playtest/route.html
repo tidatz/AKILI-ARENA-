@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="sw"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>AKILI ARENA | Pwani</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:600 3vh Arial,sans-serif;background:#132439;color:#fff;overflow:hidden}
+#haze,canvas,#hud,#overlay{position:fixed;inset:0;width:100%;height:100%}
+#haze{background:radial-gradient(circle at 28% 29%,#fff6cc 0 2.5%,#ffce8277 3%,transparent 19%),linear-gradient(#315478,#95b1ba 16%,#ffcb9c 36%,#f8b684 43%,#397787 44%,#3d8a98 51%,#27515e);background-size:140% 100%}
+#haze:after{content:"";position:absolute;top:32%;height:13%;width:100%;background:linear-gradient(#7d8496,#bca5a0);clip-path:polygon(0 57%,8% 40%,13% 57%,16% 30%,24% 67%,33% 71%,40% 23%,46% 47%,54% 32%,57% 50%,62% 26%,67% 40%,71% 0,81% 34%,85% 14%,90% 37%,96% 13%,100% 28%,100% 100%,0 100%)}
+#hud{background:linear-gradient(#0611249c,transparent 28%,transparent 64%,#0916279c);padding:max(3vh,env(safe-area-inset-top)) max(4vw,env(safe-area-inset-left));pointer-events:none}
+button{font:inherit;cursor:pointer;color:white;border:0;pointer-events:auto;background:#0b1d30cc;border-radius:50%;display:grid;place-items:center;padding:0}
+button:active,button.on{background:#19c7adbb;color:#061b26}
+svg{width:68%;height:68%;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+header{display:flex;justify-content:space-between;align-items:flex-start}
+#stats,#speed{font-size:6.5vh;font-style:italic;font-weight:900;text-shadow:0 .2vh .7vh #0006}
+small{font-style:normal;font-size:2.5vh;letter-spacing:.18em;font-weight:700;color:#c8ebfb}
+#target{position:absolute;top:4vh;left:50%;transform:translateX(-50%);padding:1.8vh 3vh;border:1px solid #ffffff50;border-radius:2.6vh;background:#031021de;text-align:center;white-space:nowrap}
+#speed{position:absolute;left:50%;transform:translateX(-50%);bottom:3vh}
+#notice{position:absolute;top:21vh;left:0;width:100%;text-align:center;font-size:3.9vh;text-shadow:0 .3vh .6vh #061221}
+#progress{height:.9vh;background:#ffffff40;width:21vw;border-radius:1vh;overflow:hidden;margin-top:1.5vh}
+#distance{background:#5fffe2;width:0;height:100%}
+#pause{height:10vh;width:10vh}
+#controls button{position:absolute;border:1px solid #ffffff85;box-shadow:inset 0 0 2vh #b5dfff33}
+#wheel{bottom:5vh;left:5vw;width:34vh;height:34vh;background:#06162775}
+#wheel svg{width:94%;height:94%;stroke-width:5}
+#gas,#brake{right:4vw;bottom:5vh;border-radius:5vh;width:16vh;height:30vh;transform:skew(-7deg);color:#74ffe7}
+#gas.on,#brake.on{color:white}
+#brake{right:calc(4vw + 19vh);height:18vh;color:#ffb699}
+#boost{right:calc(4vw + 19vh);bottom:26vh;width:14vh;height:14vh;color:#72ffdf}
+#boost:disabled{opacity:.5}
+#overlay{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:6vw;background:linear-gradient(90deg,#041321f7,#041321df 27%,#05152642 61%,transparent);pointer-events:auto}
+#overlay[hidden],#hud[hidden]{display:none}
+h1{font-size:11vh;letter-spacing:-.06em;line-height:.97;margin:3.4vh 0 2.3vh;font-weight:950;font-style:italic}
+#note{width:39vw;font:500 3.4vh/1.36 Arial;color:#e3eff4;white-space:pre-line}
+b{letter-spacing:.2em;font-size:2.65vh;color:#66ffe0}
+nav{display:flex;align-items:center;gap:1.3vw;margin-top:4.2vh}
+nav button{border-radius:2.8vh;padding:3vh 4vh;background:#1b3547}
+#start{background:#56ffda;color:#061a26;min-width:18vw;font-weight:800}
+#rotate{display:none}
+@media(orientation:portrait){#rotate{position:fixed;inset:0;background:#071c2b;display:grid;place-items:center;text-align:center;font-size:5vw;line-height:1.65}}
+</style>
+<div id="haze"></div><canvas id="scene"></canvas>
+<section id="hud" hidden>
+<header><div><div id="stats"></div><div id="progress"><div id="distance"></div></div></div>
+<div id="target"></div><button id="pause" aria-label="Pumzika"><svg viewBox="0 0 64 64"><path stroke-width="8" d="M23 16V48M41 16V48"/></svg></button></header>
+<div id="notice"></div><div id="speed"></div>
+<div id="controls">
+<button id="wheel" aria-label="Usukani"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><path d="M6 43L41 49L46 94M94 43L59 49L54 94M50 6V14" /><circle cx="50" cy="52" r="9"/><path stroke="#51ffda" d="M45 6H55"/></svg></button>
+<button id="brake" aria-label="Breki"><svg viewBox="0 0 64 64"><rect x="9" y="15" width="46" height="34" rx="7"/><path d="M19 23l-2 18m12-18-2 18m12-18-2 18m12-18-2 18"/></svg></button>
+<button id="gas" aria-label="Mafuta"><svg viewBox="0 0 64 100"><rect x="14" y="7" width="36" height="86" rx="9"/><path d="M25 19V80M39 19V80"/></svg></button>
+<button id="boost" aria-label="Ongeza kasi"><svg viewBox="0 0 64 64"><path d="M39 5L13 36H30L25 59L52 25H34Z" fill="currentColor"/></svg></button>
+</div></section>
+<section id="overlay"><b>AKILI ARENA　 /　 SPEED RACING</b><h1 id="title">PWANI<br>SPRINT</h1><div id="note">1.30 km　•　Magari 4　•　Malango 7<br><br>Shikilia pedali ndefu. Telezesha usukani kushoto au kulia. Pita chini ya idadi sahihi ya mistari ili ujaze nguvu ya radi.</div><nav><button id="start">Anza　→</button><button id="reset" hidden>Rudia</button></nav></section>
+<div id="rotate">AKILI ARENA<br>Geuza simu iwe mlalo ↻</div>
+<script id="geometry" type="application/octet-stream">@@CAR@@</script>
+<script>
+@@DRIVE@@
+@@COAST@@
+const el=id=>document.getElementById(id),input={gas:0,steer:0,brake:0,turbo:false};
+let motor;
+function ignition(){
+ if(motor){motor.ctx.resume();return}
+ if(!window.AudioContext)return;
+ try{
+  const ctx=new AudioContext(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();
+  filter.type='lowpass';filter.frequency.value=145;gain.gain.value=0;
+  filter.connect(gain).connect(ctx.destination);
+  const waves=['triangle','sawtooth','triangle'].map(type=>{
+    const wave=ctx.createOscillator();wave.type=type;wave.connect(filter);wave.start();return wave;
+  });
+  motor={ctx,gain,filter,waves};
+ }catch{}
+}
+function engine(p){
+ if(!motor)return;
+ const {ctx,gain,filter,waves}=motor,t=ctx.currentTime;
+ const gear=Math.min(5,1+Math.floor(p.speed/9)),rpm=39+12*p.speed/(1+(gear-1)*.57);
+ waves.forEach((osc,i)=>osc.frequency.setTargetAtTime(rpm*[1,2.014,3][i],t,.055));
+ filter.frequency.setTargetAtTime(140+input.gas*195+rpm*.57,t,.09);
+ gain.gain.setTargetAtTime(.016+input.gas*.034+(p.off?.015:0),t,.08);
+}
+let cars,targets,time=0,acc=0,phase='ready',prev=0;
+function resize(){const k=Math.min(1.6,devicePixelRatio,1680/innerWidth);surface.width=innerWidth*k;surface.height=innerHeight*k;if(cars)draw(cars,time,0)}
+function reset(){
+ cars=[0,1,2,3].map(newCar);targets=gates.map(()=>Math.floor(Math.random()*3)-1);time=0;acc=0;clear();resize();
+}
+const releasePads=[];
+function clear(){
+ for(const release of releasePads)release();
+ Object.assign(input,{gas:0,steer:0,brake:0,turbo:false});
+ document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));
+ el('wheel').style.transform='';
+}
+function start(){ignition();if(phase==='done')reset();phase='race';el('hud').hidden=false;el('overlay').hidden=true;prev=performance.now()}
+function show(done){
+ if(phase!=='race')return;
+ phase=done?'done':'pause';if(motor)motor.ctx.suspend();clear();el('hud').hidden=true;el('overlay').hidden=false;
+ const p=cars[0];
+ el('title').innerText=done?'NAFASI '+position()+'/4':'PUMZIKO';
+ el('note').innerText=done?p.done.toFixed(2)+' s　•　Malango '+p.hits+' / 7\n\nJaribu tena na ulinganishe muda wako.':'Usukani upande wa kushoto. Shikilia pedali ndefu kuongeza kasi, fupi kufunga breki. Pita malango mawili sahihi kisha gusa radi.';
+ el('reset').hidden=done;el('reset').style.display=done?'none':'grid';el('start').textContent=done?'Rudia':'Endelea';
+}
+function position(){return 1+cars.slice(1).filter(q=>q.done&&(!cars[0].done||q.done<cars[0].done)||q.z>cars[0].z).length}
+el('reset').style.display='none';el('start').onclick=start;el('reset').onclick=()=>{reset();start()};el('pause').onclick=()=>show(false);
+for(const key of ['wheel','gas','brake','boost']){
+ const b=el(key);let id=null,origin=0;
+ releasePads.push(()=>{const old=id;id=null;if(old!==null&&b.hasPointerCapture(old))b.releasePointerCapture(old)});
+ function move(e){
+  if(key!=='wheel'||e.pointerId!==id||phase!=='race')return;
+  const s=limit((e.clientX-origin)/(b.offsetWidth*.39),-1,1);
+  input.steer=s;el('wheel').style.transform='rotate('+s*105+'deg)';
+ }
+ b.onpointerdown=e=>{
+  if(id!==null||phase!=='race')return;
+  id=e.pointerId;origin=e.clientX;b.setPointerCapture(id);b.classList.add('on');
+  if(key==='boost')input.turbo=true;else if(key!=='wheel')input[key]=1;
+ };
+ b.onpointermove=move;
+ b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{
+  if(e.pointerId!==id)return;
+  id=null;b.classList.remove('on');if(key==='wheel'){input.steer=0;b.style.transform=''}else if(key!=='boost')input[key]=0;
+ }
+}
+onblur=()=>show(false);document.onvisibilitychange=()=>{if(document.hidden)show(false)};
+onresize=()=>{if(innerHeight>innerWidth)show(false);resize()};
+onkeydown=onkeyup=e=>{
+ const v=e.type==='keydown'?1:0;
+ if(e.key==='Escape'&&v){show(false);return}
+ if(phase!=='race')return;
+ if(e.key==='ArrowUp')input.gas=v;if(e.key==='ArrowDown')input.brake=v;
+ if(e.key==='ArrowLeft')input.steer=-v;if(e.key==='ArrowRight')input.steer=v;
+ if(e.code==='Space'&&v)input.turbo=true;
+};
+function label(id,text){const e=el(id);if(e.dataset.text!==text){e.innerHTML=text;e.dataset.text=text}}
+function frame(now){
+ requestAnimationFrame(frame);if(phase!=='race')return;
+ acc+=Math.min(.1,Math.max(0,(now-prev)*.001));prev=now;
+ const p=cars[0];
+ while(acc>=step){
+  time+=step;
+  for(const c of cars)drive(c,c.index?opponent(c,targets,time):input,step,time,targets);
+  contacts(cars);input.turbo=false;acc-=step
+ }
+ draw(cars,time,input.brake);engine(p);
+ label('stats',position()+'<small> / 4　'+time.toFixed(1)+'s</small>');
+ el('distance').style.width=100*p.z/finish+'%';
+ label('speed',Math.round(p.speed*3.6)+' <small>KM/H</small>');
+ const remain=gates[p.gate]-p.z,goal=targets[p.gate]+2;
+ label('target',p.gate<7?'LANGO　<span style="color:'+['#46eee8','#ffd349','#ff6698'][goal-1]+'">'+['I','II','III'][goal-1]+'</span>　'+Math.ceil(remain)+' m':'MWISHO　'+Math.ceil(finish-p.z)+' m');
+ label('notice',time-p.stamp<1.1?(p.last>0?'SAHIHI  +1':'UMEKOSA'):p.off?'RUDI BARABARANI':p.boost>0?'KASI +':p.speed<.3?'Shikilia pedali ndefu →':p.energy>=2?'⚡ TAYARI':p.energy===1?'⚡ 1 / 2':'');
+ el('boost').disabled=p.energy<2;
+ if(p.done)show(true)
+}
+reset();requestAnimationFrame(frame);
+surface.addEventListener('webglcontextlost',()=>show(false));
+</script></html>

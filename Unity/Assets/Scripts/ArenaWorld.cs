@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace AkiliArena {
     // Native geometry and animation: art blockout, not final photo-realistic assets.
-    public class ArenaWorld : MonoBehaviour {
-        class Actor { public GameObject root; public Transform[] limbs; public Vector3 target; public int score; public float punchUntil; public bool boost; }
+    public partial class ArenaWorld : MonoBehaviour {
+        class Actor { public GameObject root; public Transform[] limbs; public Vector3 target; public int score; public float punchUntil; public bool boost; public Athlete pose; public float speed,cycle; }
         readonly Dictionary<string,Actor> actors=new Dictionary<string,Actor>();
         readonly Dictionary<Color,Material> mats=new Dictionary<Color,Material>();
         readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
@@ -47,7 +47,8 @@ namespace AkiliArena {
         }
         void NewStage(Room r){
             if(stage!=null){stage.gameObject.SetActive(false);Destroy(stage.gameObject);}actors.Clear();cameraZ=0;mode=r.mode;roomId=r.id;stage=new GameObject("Live "+mode).transform;stage.SetParent(transform,false);
-            if(mode=="boxing")BoxingStage();else TrackStage(r.mode=="racing",r.distance);
+            cam.fieldOfView=63;cam.backgroundColor=new Color32(87,135,159,255);
+            if(Manual(r))CoastalStage();else if(mode=="boxing")BoxingStage();else TrackStage(r.mode=="racing",r.distance);
         }
         Material TrackMaterial(bool racing,float width,float length){
             if(trackMats.TryGetValue(racing,out var found))return found;
@@ -83,7 +84,7 @@ namespace AkiliArena {
             for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2)Cube(stage,"Ring corner",new Vector3(i*5.2f,1.55f,j*5.2f),new Vector3(.35f,2.5f,.35f),i==j?teal:gold);
             foreach(float y in new[]{1.25f,1.82f,2.39f})for(int s=-1;s<=1;s+=2){Cube(stage,"Rope",new Vector3(0,y,s*5.2f),new Vector3(10.4f,.07f,.07f),white);Cube(stage,"Rope",new Vector3(s*5.2f,y,0),new Vector3(.07f,.07f,10.4f),white);}
             for(int s=-1;s<=1;s+=2)for(int i=0;i<4;i++)Cube(stage,"Tiered seats",new Vector3(s*(8+i*1.4f),.45f+i*.65f,0),new Vector3(1.4f,.9f+i*1.3f,18),new Color32(24,37,53,255));
-            cam.transform.position=new Vector3(0,7.2f,-11.5f);cam.transform.LookAt(new Vector3(0,1.3f,0));
+            cam.transform.position=new Vector3(0,2.95f,-4.0f);cam.transform.LookAt(new Vector3(0,1.52f,0));
         }
         Color Skin(Athlete p,int index){if(p.skin=="gold")return gold;if(p.skin=="ember")return new Color32(221,67,73,255);if(p.skin=="ocean")return new Color32(45,129,231,255);return index%2==0?teal:new Color32(224,122,71,255);}
         bool AddImportedShell(Transform root,Color paint){
@@ -135,59 +136,67 @@ namespace AkiliArena {
             return new Actor{root=root,limbs=wheels.ToArray()};
         }
         Transform Joint(Transform p,string name,Vector3 at){var t=new GameObject(name).transform;t.SetParent(p,false);t.localPosition=at;return t;}
-        Transform Segment(Transform p,string name,float length,float girth,Color color){
-            return Primitive(p,PrimitiveType.Capsule,name,new Vector3(0,-length*.5f,0),new Vector3(girth,length*.5f,girth),color);
-        }
-        Actor Human(Athlete p,int i,bool boxer){
-            var root=new GameObject(p.name);root.transform.SetParent(stage,false);var c=Skin(p,i);
-            var tones=new[]{new Color32(100,64,46,255),new Color32(151,98,68,255),new Color32(198,137,100,255),new Color32(226,173,129,255)};
-            Color skin=tones[i%tones.Length],dark=new Color32(34,38,45,255);
-            Primitive(root.transform,PrimitiveType.Capsule,"Athletic torso",new Vector3(0,1.31f,0),new Vector3(.57f,.40f,.37f),boxer?skin:c);
-            Primitive(root.transform,PrimitiveType.Sphere,"Shoulders",new Vector3(0,1.55f,0),new Vector3(.77f,.32f,.40f),boxer?skin:c);
-            Primitive(root.transform,PrimitiveType.Sphere,"Hips",new Vector3(0,.91f,0),new Vector3(.59f,.34f,.38f),c);
-            Primitive(root.transform,PrimitiveType.Capsule,"Neck",new Vector3(0,1.76f,0),new Vector3(.20f,.15f,.21f),skin);
-            Primitive(root.transform,PrimitiveType.Sphere,"Head",new Vector3(0,1.97f,0),new Vector3(.37f,.43f,.35f),skin);
-            Primitive(root.transform,PrimitiveType.Sphere,"Hair",new Vector3(0,2.08f,-.025f),new Vector3(.37f,.24f,.34f),dark);
-            Primitive(root.transform,PrimitiveType.Sphere,"Nose",new Vector3(0,1.97f,.173f),new Vector3(.075f,.10f,.065f),skin);
-            Cube(root.transform,"Waistband",new Vector3(0,.93f,0),new Vector3(.57f,.09f,.39f),white);
-            var l=Joint(root.transform,"Left hip",new Vector3(-.16f,.90f,0));var r=Joint(root.transform,"Right hip",new Vector3(.16f,.90f,0));
-            var la=Joint(root.transform,"Left shoulder",new Vector3(-.35f,1.54f,0));var ra=Joint(root.transform,"Right shoulder",new Vector3(.35f,1.54f,0));
-            var knees=new List<Transform>();foreach(var leg in new[]{l,r}){
-                Segment(leg,"Thigh",.45f,.28f,c);var knee=Joint(leg,"Knee",new Vector3(0,-.42f,0));Segment(knee,"Calf",.39f,.18f,skin);
-                var shoe=Primitive(knee,PrimitiveType.Sphere,"Sport boot",new Vector3(0,-.41f,.07f),new Vector3(.22f,.14f,.37f),dark);
-                Cube(knee,"Sole",new Vector3(0,-.47f,.065f),new Vector3(.21f,.045f,.31f),white);knees.Add(knee);
-            }
-            var elbows=new List<Transform>();foreach(var arm in new[]{la,ra}){
-                Segment(arm,"Upper arm",.31f,.20f,skin);var elbow=Joint(arm,"Elbow",new Vector3(0,-.29f,0));Segment(elbow,"Forearm",.26f,.17f,skin);
-                Primitive(elbow,PrimitiveType.Sphere,boxer?"Glove":"Hand",new Vector3(0,-.29f,.02f),boxer?new Vector3(.29f,.32f,.28f):new Vector3(.15f,.19f,.15f),boxer?c:skin);
-                elbows.Add(elbow);
-            }
-            return new Actor{root=root,limbs=new[]{l,r,la,ra,knees[0],knees[1],elbows[0],elbows[1]}};
-        }
         public void Apply(Room r,string me){
             if(r?.players==null)return;if(roomId!=r.id)NewStage(r);state=r;selfId=me;
             var active=new HashSet<string>();foreach(var p in r.players)active.Add(p.id);
             var stale=new List<string>();foreach(var id in actors.Keys)if(!active.Contains(id))stale.Add(id);
             foreach(var id in stale){actors[id].root.SetActive(false);Destroy(actors[id].root);actors.Remove(id);}
             for(int i=0;i<r.players.Length;i++){
-                var p=r.players[i];if(!actors.TryGetValue(p.id,out var a)){a=mode=="racing"?Car(p,i):Human(p,i,mode=="boxing");actors[p.id]=a;a.root.transform.position=mode=="boxing"?new Vector3(i==0?-1.6f:1.6f,.63f,0):Vector3.zero;}
-                a.root.SetActive(!p.forfeit);a.boost=p.boost;
-                if(mode=="boxing"){a.target=new Vector3(i==0?-1.6f:1.6f,.63f,p.dodge ? .38f : 0);a.root.transform.rotation=Quaternion.Euler(0,i==0?90:-90,0);if(p.score>a.score)a.punchUntil=Time.time+.32f;a.score=p.score;}
-                else{float width=mode=="racing"?28:19;float x=-width/2+(i+.5f)*width/8;if(mode=="racing")x+=Mathf.Clamp(p.lane-1,-1,1)*.30f;a.target=new Vector3(x,.12f,p.progress);if(p.id==me)cameraZ=p.progress;}
+                var p=r.players[i];
+                bool fresh=!actors.TryGetValue(p.id,out var a);
+                if(fresh){a=mode=="racing"?Car(p,i):Human(p,i,mode=="boxing");actors[p.id]=a;}
+                a.pose=p;a.root.SetActive(!p.forfeit);a.boost=p.boost;
+                if(mode=="boxing"){
+                    bool solo=r.id.StartsWith("practice-",StringComparison.Ordinal);
+                    a.target=new Vector3(solo?p.ringX:i==0?-.42f:.42f,.63f,p.dodge ? .18f : 0);
+                    a.root.transform.rotation=Quaternion.Euler(0,i==0?90:-90,0);
+                    if(!solo&&p.score>a.score)a.punchUntil=Time.time+.37f;
+                    a.score=solo?p.strike:p.score;
+                }else{
+                    float width=mode=="racing"?28:19;
+                    float x=-width/2+(i+.5f)*width/8;
+                    if(Manual(r))x=CoastDrive.X(p.progress)+p.offset;
+                    else if(mode=="racing")x+=Mathf.Clamp(p.lane-1,-1,1)*.30f;
+                    a.target=new Vector3(x,.12f,p.progress);
+                    if(p.id==me)cameraZ=p.progress;
+                }
+                if(fresh)a.root.transform.position=a.target;
             }
         }
         void Update(){
-            if(state==null)return;float dt=Time.deltaTime;
+            if(state==null)return;
+            float dt=Time.deltaTime;
             foreach(var a in actors.Values){
-                a.root.transform.position=Vector3.Lerp(a.root.transform.position,a.target,Mathf.Clamp01(dt*7));
-                if(mode=="racing"){foreach(var w in a.limbs)w.Rotate(Vector3.right,dt*(a.boost?750:430),Space.Self);}
-                else if(mode=="sprint"){float z=Mathf.Sin(Time.time*10+(a.boost?2:0))*45;a.limbs[0].localRotation=Quaternion.Euler(z,0,0);a.limbs[1].localRotation=Quaternion.Euler(-z,0,0);a.limbs[2].localRotation=Quaternion.Euler(-z,0,0);a.limbs[3].localRotation=Quaternion.Euler(z,0,0);a.limbs[4].localRotation=Quaternion.Euler(Mathf.Max(0,-z)*1.45f,0,0);a.limbs[5].localRotation=Quaternion.Euler(Mathf.Max(0,z)*1.45f,0,0);a.limbs[6].localRotation=Quaternion.Euler(-80,0,0);a.limbs[7].localRotation=Quaternion.Euler(-80,0,0);}
-                else{float punch=Time.time<a.punchUntil?-92:-45;a.limbs[2].localRotation=Quaternion.Euler(-43,0,-12);a.limbs[3].localRotation=Quaternion.Euler(punch,0,12);a.limbs[4].localRotation=Quaternion.Euler(8,0,0);a.limbs[5].localRotation=Quaternion.Euler(8,0,0);a.limbs[6].localRotation=Quaternion.Euler(-80,0,0);a.limbs[7].localRotation=Quaternion.Euler(Time.time<a.punchUntil?-12:-85,0,0);}
+                var tr=a.root.transform;
+                Vector3 prev=tr.position;
+                tr.position=Vector3.Lerp(prev,a.target,1-Mathf.Exp(-dt*(Manual(state)?20:9)));
+                float distance=(tr.position-prev).magnitude;
+                a.speed=Mathf.Lerp(a.speed,distance/Mathf.Max(dt,.001f),1-Mathf.Exp(-13*dt));
+                if(mode=="racing"){
+                    var p=a.pose;
+                    if(Manual(state))tr.rotation=Quaternion.Euler(0,p.heading*Mathf.Rad2Deg,-3*p.steering);
+                    a.cycle=(a.cycle+distance/.35f*Mathf.Rad2Deg)%360;
+                    foreach(var w in a.limbs)w.localRotation=Quaternion.Euler(0,w.localPosition.z>0?p.steering*21:0,0)*Quaternion.Euler(a.cycle,0,0);
+                }else Pose(a,dt,distance);
             }
-            if(mode!="boxing"){
-                float x=actors.TryGetValue(selfId??"",out var self)?self.root.transform.position.x:0;
-                var desired=new Vector3(x*.28f,mode=="racing"?8.7f:7.3f,cameraZ-15);
-                cam.transform.position=Vector3.Lerp(cam.transform.position,desired,Mathf.Clamp01(dt*5));cam.transform.LookAt(new Vector3(x*.20f,1.5f,cameraZ+13));
+            if(!actors.TryGetValue(selfId??"",out var self))return;
+            var player=self.root.transform.position;
+            if(Manual(state)){
+                var p=self.pose;
+                float yaw=Mathf.LerpAngle(CoastDrive.Direction(p.progress)*Mathf.Rad2Deg,p.heading*Mathf.Rad2Deg,.52f);
+                var direction=Quaternion.Euler(0,yaw,0)*Vector3.forward;
+                cam.transform.position=player-direction*(6.3f+.025f*p.velocity)+Vector3.up*(2.24f+.013f*p.velocity);
+                cam.transform.rotation=Quaternion.Euler(6.4f,yaw,0);
+                cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,58+p.velocity*.15f+(p.boost?4:0),1-Mathf.Exp(-5*dt));
+            }else if(mode=="boxing"&&state.players.Length==2){
+                float x=(state.players[0].ringX+state.players[1].ringX)*.5f;
+                cam.transform.position=Vector3.Lerp(cam.transform.position,new Vector3(x,2.45f,-3.35f),1-Mathf.Exp(-4*dt));
+                cam.transform.LookAt(new Vector3(x,1.48f,0));
+            }else if(mode!="boxing"){
+                float x=player.x;
+                var desired=mode=="sprint"?new Vector3(x+2.4f,2.3f,player.z-5.2f):new Vector3(x*.28f,8.7f,cameraZ-15);
+                cam.transform.position=Vector3.Lerp(cam.transform.position,desired,1-Mathf.Exp(-dt*7));
+                cam.transform.LookAt(new Vector3(mode=="sprint"?x:x*.20f,1.3f,cameraZ+(mode=="sprint"?2:13)));
             }
         }
         void OnDestroy(){foreach(var m in mats.Values)Destroy(m);foreach(var mesh in meshes.Values)Destroy(mesh);foreach(var material in trackMats.Values)Destroy(material);foreach(var texture in surfaceTextures)Destroy(texture);}

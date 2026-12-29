@@ -8,13 +8,16 @@ namespace AkiliArena {
         public readonly State view;
         public readonly int level;
         readonly Room room;
+        public readonly CoastDrive drive;
+        public float Footwork;
+        readonly int[] strikeUntil=new int[2];
         readonly System.Random rng;
         readonly float[] energy=new float[4];
         readonly int[] next=new int[4], guard=new int[4], evade=new int[4],
-            counter=new int[4], turbo=new int[4], brake=new int[4], stride=new int[4], finish=new int[4];
+            counter=new int[4], turbo=new int[4], stride=new int[4], finish=new int[4];
         readonly int[] reaction={1450,1020,750,540}, cadence={830,600,420,290};
         readonly int[] accuracy={40,63,80,95};
-        int now,ready,gateId;
+        int now,ready;
         float carry;
         public PracticeSession(string mode,int difficulty,bool english,int seed){
             if(difficulty<0||difficulty>3||!(mode=="boxing"||mode=="racing"||mode=="sprint"))throw new ArgumentException();
@@ -22,7 +25,7 @@ namespace AkiliArena {
             int count=mode=="boxing"?2:4;
             room=new Room{id="practice-"+Guid.NewGuid().ToString("N"),mode=mode,status="countdown",friendly=true,
                 players=new Athlete[count],startAt=3000,round=1,phase="fight",roundEnds=33000,
-                distance=mode=="racing"?350:200,pattern=new string[10]};
+                distance=mode=="racing"?CoastDrive.Length:200,pattern=new string[10]};
             for(int i=0;i<room.pattern.Length;i++)room.pattern[i]=rng.Next(2)==0?"L":"R";
             string[] skins={"gold","ocean","ember","default"};
             for(int i=0;i<count;i++){
@@ -30,6 +33,8 @@ namespace AkiliArena {
                     skin=skins[i],lane=1,stamina=100,health=100,gateAnswered=-1};
                 energy[i]=100;next[i]=3000+reaction[level]+rng.Next(300);
             }
+            if(mode=="racing")drive=new CoastDrive(room.players,rng,level);
+            if(mode=="boxing"){room.players[0].ringX=-.52f;room.players[1].ringX=.52f;}
             view=new State{room=room,user=new Profile{id="local0",name=room.players[0].name}};
         }
         public bool Advance(float seconds){
@@ -43,41 +48,31 @@ namespace AkiliArena {
             }
             return changed;
         }
-        void NewGate(){
-            string[] choices={"△","○","□","◇","✦"};
-            for(int i=0;i<3;i++){int j=rng.Next(i,5);string tmp=choices[i];choices[i]=choices[j];choices[j]=tmp;}
-            room.challenge=new Gate{id=++gateId,target=choices[rng.Next(3)],choices=choices.Take(3).ToArray(),expires=now+2500};
-            for(int i=1;i<4;i++)next[i]=now+reaction[level]+rng.Next(320);
-        }
         void TrackTick(){
-            bool car=room.mode=="racing";
-            if(car&&(room.challenge==null||now>=room.challenge.expires))NewGate();
             for(int i=0;i<4;i++){
                 var p=room.players[i];if(p.finished)continue;
-                if(i>0&&now>=next[i]){
-                    bool correct=rng.Next(100)<accuracy[level];
-                    if(p.focus>=100&&turbo[i]<=now){Move(i,"boost");next[i]=now+250;}
-                    else if(car){
-                        var g=room.challenge;int k=Array.IndexOf(g.choices,g.target);
-                        Move(i,"gate",correct?k:(k+1)%3);next[i]=now+250;
-                    }else{
-                        string side=room.pattern[p.stepIndex%room.pattern.Length];
-                        Move(i,correct?side:side=="L"?"R":"L");next[i]=now+cadence[level]+rng.Next(110);
-                    }
-                }
+                if(i>0&&p.focus>=100&&turbo[i]<=now)Move(i,"boost");
                 p.boost=turbo[i]>now;
-                float speed=car?7f:3f;
-                if(!car){
-                    if(stride[i]>now)speed+=2.8f;
-                    AddEnergy(i,stride[i]>now?.08f:.4f);
-                    if(p.stamina<15)speed*=.75f;
+                if(drive!=null){
+                    var input=i==0?drive.player:drive.Pilot(i);
+                    if(i>0&&now<room.startAt+220*i)input=default;
+                    for(int k=0;k<6;k++)drive.Advance(i,input,1f/120);
+                }else{
+                    if(i>0&&now>=next[i]){
+                        string side=room.pattern[p.stepIndex%room.pattern.Length];
+                        Move(i,rng.Next(100)<accuracy[level]?side:side=="L"?"R":"L");
+                        next[i]=now+cadence[level]+rng.Next(110);
+                    }
+                    bool pushing=stride[i]>now;
+                    AddEnergy(i,pushing ? .08f : .4f);
+                    float speed=(pushing?6.15f:0)*(p.stamina<15 ? .75f : 1)+(p.boost?4:0);
+                    p.velocity=Math.Max(0,p.velocity+Math.Max(-.24f,Math.Min(.62f,speed-p.velocity)));
+                    p.progress=Math.Min(room.distance,p.progress+p.velocity*.05f);
                 }
-                if(brake[i]>now)speed*=.55f;
-                if(p.boost)speed+=4;
-                p.progress=Math.Min(room.distance,p.progress+speed*.05f);
                 if(p.progress>=room.distance){p.finished=true;finish[i]=now;}
             }
-            if(room.players.All(p=>p.finished)||now>80000)End();
+            drive?.Contacts();
+            if(room.players.All(p=>p.finished)||now>(drive!=null?120000:80000))End();
         }
         void AddEnergy(int i,float delta){
             energy[i]=Math.Max(0f,Math.Min(100f,energy[i]+delta));room.players[i].stamina=(int)energy[i];
@@ -92,7 +87,14 @@ namespace AkiliArena {
                 var p=room.players[i];p.block=guard[i]>now;p.dodge=evade[i]>now;p.counter=counter[i]>now;
                 AddEnergy(i,room.phase=="fight"?.18f:.7f);
             }
-            if(room.phase!="fight"||now<next[1])return;
+            var left=room.players[0];var right=room.players[1];
+            for(int i=0;i<2;i++)room.players[i].windup=Math.Max(0,strikeUntil[i]-now)/370f;
+            if(room.phase!="fight")return;
+            float gap=right.ringX-left.ringX;
+            left.ringX=Mathf.Clamp(left.ringX+Mathf.Clamp(Footwork,-1,1)*.066f,-3.6f,Math.Max(-3.6f,right.ringX-.64f));
+            float preferred=right.stamina<15?1.42f:.78f;
+            right.ringX=Mathf.Clamp(right.ringX+Mathf.Clamp(preferred-gap,-.052f,.052f),Math.Min(3.6f,left.ringX+.64f),3.6f);
+            if(now<next[1])return;
             int roll=rng.Next(100);
             string action=room.players[1].stamina<10?"focus":counter[1]>now&&roll<accuracy[level]?"counter":
                 roll<45+level*6?"attack":roll<70?"block":roll<87?"dodge":"focus";
@@ -115,6 +117,8 @@ namespace AkiliArena {
                 bool riposte=action=="counter";
                 if((riposte&&counter[i]<=now)||(!riposte&&action!="attack")||p.stamina<7)return false;
                 AddEnergy(i,-7);guard[i]=evade[i]=0;
+                strikeUntil[i]=now+370;p.strike++;
+                if(Math.Abs(p.ringX-other.ringX)>(riposte?1.14f:.96f))return true;
                 if(!riposte&&(guard[j]>now||evade[j]>now)){
                     guard[j]=evade[j]=0;counter[j]=now+1300;other.score++;return true;
                 }
@@ -124,19 +128,15 @@ namespace AkiliArena {
                 if(other.health==0)End();return true;
             }
             if(action=="boost"&&p.focus>=100&&now>=turbo[i]){turbo[i]=now+2500;p.focus=0;return true;}
-            if(room.mode=="racing"){
-                if(action=="brake"){brake[i]=now+650;return true;}
-                var g=room.challenge;
-                if(action!="gate"||choice<0||choice>2||p.gateAnswered==g.id)return false;
-                p.gateAnswered=g.id;p.lane=choice;
-                if(g.choices[choice]==g.target){p.correct++;p.progress+=5;p.focus=Math.Min(100,p.focus+25);}
-                else p.wrong++;
-            }else{
+            if(room.mode=="racing")return false;
+            {
                 if((action!="L"&&action!="R")||p.stamina<3)return false;
                 AddEnergy(i,-2);
                 if(action==room.pattern[p.stepIndex%room.pattern.Length]){
-                    p.stepIndex++;p.correct++;p.progress+=.75f;stride[i]=now+900;p.focus=Math.Min(100,p.focus+5);
-                }else p.wrong++;
+                    p.stepIndex++;p.correct++;int interval=now-(stride[i]-900);
+                    if(stride[i]>0&&interval>=260&&interval<=520){p.progress+=.55f;p.focus=Math.Min(100,p.focus+3);}
+                    stride[i]=now+900;p.focus=Math.Min(100,p.focus+5);
+                }else {p.wrong++;stride[i]=0;}
             }
             return true;
         }

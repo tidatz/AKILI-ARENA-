@@ -3,7 +3,10 @@ using UnityEngine;
 
 namespace AkiliArena {
     [Serializable] public class Profile { public string id,name,skin,league; public int coins,xp,lp; }
-    [Serializable] public class Athlete { public string id,name,skin; public float progress; public int health,stamina,focus,score,correct,wrong,lane,stepIndex,gateAnswered; public bool finished,forfeit,boost,block,dodge,counter; }
+    [Serializable] public class Athlete {
+        [NonSerialized] public float offset,heading,velocity,steering,ringX,windup;
+        [NonSerialized] public int checkpoint,strike;
+         public string id,name,skin; public float progress; public int health,stamina,focus,score,correct,wrong,lane,stepIndex,gateAnswered; public bool finished,forfeit,boost,block,dodge,counter; }
     [Serializable] public class Gate { public int id; public string target; public string[] choices; public long expires; }
     [Serializable] public class Result { public string id,name; public int rank,reward,correct,score,progress; public bool forfeit,draw,eligible; }
     [Serializable] public class Room { public string id,mode,status,phase; public int min,max,round,distance; public bool friendly; public long startAt,started,endsAt,roundEnds; public Athlete[] players; public Gate challenge; public Result[] results; public string[] pattern; }

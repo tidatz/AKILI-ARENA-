@@ -160,9 +160,9 @@ namespace AkiliArena {
                 Btn(body,"Rudi",new Vector2(.20f,.04f),new Vector2(.80f,.17f),()=>{registrationId=null;Render("login");});
             }else if(page=="home"){
                 Btn(root,Local("Jinsi ya kucheza","How to play"),new Vector2(.51f,.715f),new Vector2(.72f,.85f),()=>Render("guide"));
-                Btn(root,Local("MAZOEZI • Bure","PRACTICE • Free"),new Vector2(.735f,.715f),new Vector2(.96f,.85f),OpenPractice,true);
+                Btn(root,Local("MAZOEZI • Mapya","NEW PRACTICE"),new Vector2(.735f,.715f),new Vector2(.96f,.85f),OpenPractice,true);
                 Strong(root,T("Chagua mashindano"),36,White,new Vector2(.04f,.75f),new Vector2(.50f,.86f));
-                Strong(root,Local("Ada hukatwa mechi ikianza","Entry charged at match start"),19,Muted,new Vector2(.04f,.70f),new Vector2(.50f,.75f));
+                Strong(root,Local("Live • sheria za awali • 10 AC","Live • classic modes • 10 AC"),19,Muted,new Vector2(.04f,.70f),new Vector2(.50f,.75f));
                 SportTile("SPEED RACING","4–8 wachezaji\nChagua alama sahihi, kisha boost.","racing",.04f,.32f);
                 SportTile("MIND BOXING","1v1 • raundi 3\nBlock, dodge na counter.","boxing",.36f,.64f);
                 SportTile("SPRINT BATTLE","4–8 wachezaji\nFuata rhythm na stamina.","sprint",.68f,.96f);
@@ -220,7 +220,9 @@ namespace AkiliArena {
                 challenger.resizeTextForBestFit=true;challenger.resizeTextMinSize=14;challenger.resizeTextMaxSize=25;
                 Btn(root,"Acha",new Vector2(.86f,.76f),new Vector2(.98f,.85f),()=>Render("confirmLeave"));
                 var mode=state.room.mode;
-                if(mode=="racing"){
+                if(practice!=null){
+                    bottom.gameObject.SetActive(false);PracticePads(mode);
+                }else if(mode=="racing"){
                     for(int i=0;i<3;i++){int choice=i;Btn(bottom,T("Chaguo ")+(i+1),new Vector2(i*.20f,0),new Vector2((i+1)*.20f-.01f,1),()=>{var g=state?.room?.challenge;if(practice!=null){practice.Press("gate",choice);uiDirty=true;}else if(g!=null)Input(JsonUtility.ToJson(new GateAction{action="gate",value=choice,challengeId=g.id,roomId=state.room.id,requestId=Guid.NewGuid().ToString("N")}));});}
                     Btn(bottom,"BOOST",new Vector2(.61f,0),new Vector2(.80f,1),()=>ActionInput("boost"),true);
                     Btn(bottom,"BRAKE",new Vector2(.81f,0),new Vector2(1,1),()=>ActionInput("brake"));
@@ -344,9 +346,9 @@ namespace AkiliArena {
             }
             if(practice!=null&&screen=="lobby"&&scoreboard!=null){
                 scoreboard.resizeTextForBestFit=true;scoreboard.resizeTextMinSize=14;scoreboard.resizeTextMaxSize=26;
-                scoreboard.text=Local("Jitayarishe","Get ready")+"  •  "+levels[practiceLevel]+"\n\n"+((r.startAt-state.serverTime+999)/1000)+"\n\n"+(r.mode=="racing"?Local("Linganisha alama. Tumia BOOST ukifikisha 100%.","Match the target. BOOST at 100% focus."):
+                scoreboard.text=Local("Jitayarishe","Get ready")+"  •  "+levels[practiceLevel]+"\n\n"+((r.startAt-state.serverTime+999)/1000)+"\n\n"+(r.mode=="racing"?Local("Shikilia mafuta kulia. Telezesha usukani. Pita lango lenye idadi ya mistari iliyoonyeshwa.","Hold the gas pedal. Drag to steer through the matching number of bars."):
                         r.mode=="sprint"?Local("L ni LEFT, R ni RIGHT. Fuata hatua kwa kasi.","Tap LEFT for L and RIGHT for R. Follow the pattern."):
-                        Local("Zuia ngumi kwa BLOCK, kisha jibu kwa COUNTER.","BLOCK a punch, then tap COUNTER."));return;
+                        Local("Sogea kwa mishale. Gonga ngumi, zuia kwa ngao na jibu kwa mshale uliopinda.","Slide to move. Punch with the fist, guard with the shield and counter with the bent arrow."));return;
             }
             if(practice!=null&&screen=="results"&&scoreboard!=null&&r.results!=null){
                 scoreboard.text=string.Join("\n",r.results.Select(p=>"#"+p.rank+"   "+p.name+"    "+(r.mode=="boxing"?p.score+" pts":p.correct+Local(" sahihi"," correct"))))+"\n"+Local("Coins na LP hazijabadilika.","Coins and LP unchanged.");return;
@@ -366,7 +368,14 @@ namespace AkiliArena {
                 world.Apply(r,state.user.id);
                 if(scoreboard!=null)scoreboard.text=ModeName(r.mode)+"\n"+(self.forfeit?"FORFEIT\n":"")+"Focus "+self.focus+"%  |  Stamina "+self.stamina+"%\n"+(r.mode=="boxing"?"Health "+self.health+"%  |  R"+r.round+" "+r.phase:"Distance "+Mathf.RoundToInt(self.progress)+" / "+r.distance+"m")+"\n"+string.Join("\n",r.players.OrderByDescending(p=>r.mode=="boxing"?p.score:p.progress).Take(6).Select(p=>p.name+"  "+(r.mode=="boxing"?p.score:p.progress).ToString("0")));
                 if(challenger!=null){
-                    if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?T("Lenga ")+GateLabel(g.target)+"     1: "+GateLabel(g.choices[0])+"   2: "+GateLabel(g.choices[1])+"   3: "+GateLabel(g.choices[2]):T("Subiri gate inayofuata");}
+                    if(practice?.drive!=null){
+                        var run=practice.drive;
+                        int g=self.checkpoint;
+                        string target=g>=CoastDrive.Gates.Length?Local("MWISHO","FINISH"):
+                            Local("LANGO ","GATE ")+(run.targets[g]+2)+"  /  "+Mathf.CeilToInt(CoastDrive.Gates[g]-self.progress)+" m";
+                        challenger.text=Mathf.RoundToInt(self.velocity*3.6f)+" km/h  •  "+target+
+                            (self.focus>=100?Local("  •  KASI TAYARI","  •  BOOST READY"):"");
+                    }else if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?T("Lenga ")+GateLabel(g.target)+"     1: "+GateLabel(g.choices[0])+"   2: "+GateLabel(g.choices[1])+"   3: "+GateLabel(g.choices[2]):T("Subiri gate inayofuata");}
                     else if(r.mode=="sprint"&&r.pattern?.Length>0)challenger.text=T("Hatua inayofuata: ")+r.pattern[self.stepIndex%r.pattern.Length];
                     else if(r.mode=="boxing"&&r.players.Length==2){
                         var other=r.players[0].id==self.id?r.players[1]:r.players[0];

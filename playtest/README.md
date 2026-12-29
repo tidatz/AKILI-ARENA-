@@ -1,0 +1,31 @@
+# AKILI ARENA • Pwani Sprint
+
+Jaribio la udhibiti wa gari kwa simu. Hili ni jaribio la WebGL la mtu mmoja lenye magari matatu ya mfumo. Hakuna akaunti, malipo, AC, matokeo ya ligi au mawasiliano ya seva. Unity Practice inatumia msimbo wake wa C#. Matokeo ya HTML pekee hayawezi kuthibitisha Unity au Live.
+
+## Kujenga kutoka mzizi wa mradi
+
+```sh
+blender -b -t 3 -P playtest/export.py
+python3 playtest/build.py
+node playtest/check.cjs
+```
+
+Fungua Pwani.html kwenye kivinjari chenye WebGL, simu ikiwa mlalo. Bonyeza Anza. Shikilia pedali ndefu kulia, telezesha kidole kwenye usukani kushoto. Pedali fupi inafunga breki. Linganisha mistari ya lango na alama ya juu ya skrini. Malango mawili sahihi yanajaza radi. Gusa radi ukiendelea kuongeza kasi. Kompyuta inatumia mishale na Space. Tumia kitufe cha kusitisha au Escape kupumzika.
+
+## Vigezo vya kuamua kama tuendelee
+
+Hivi ni vigezo vinavyopendekezwa. Bado hatujapata matokeo ya wachezaji.
+
+1. Wape wachezaji 10 simu bila kuwaelekeza. Rekodi muda wa kuanza kuendesha, makosa ya kwanza, malango, nafasi na idadi ya kutoka nje. Angalau 8 waanze ndani ya sekunde 30 na kumaliza ndani ya majaribio mawili.
+2. Baada ya jaribio la kwanza uliza walichopenda na kilichowakera. Wape chaguo la kuacha. Angalau 7 wachague kurudia wenyewe. Linganisha muda na malango kwa kila mtu.
+3. Pima kifaa cha Android chenye uwezo mdogo, cha kati na iPhone. Rekodi aina, kivinjari na muda wa fremu kwa dakika 10. Lengo la awali ni fremu 95 kati ya 100 ndani ya ms 33.3. Pima kugusa kwa vidole viwili, simu ikiingia, kurudi, kubadilisha mkao na kukatika kwa sauti.
+4. Unity pekee • hakiki kusogea kwa bondia, umbali wa ngumi, kukwepa, kujibu na kupunguza nguvu. Kwenye sprint hakiki kusubiri ishara, mdundo wa miguu na kumaliza. Rudia kipimo cha kurudia kucheza kwa kila mchezo.
+5. Kabla ya Live, jadili na ujaribu uthibitishaji wa mwendo na alama kwenye seva tofauti. Linganisha matokeo kwenye simu mbili kwa ucheleweshaji na kukatika kwa mtandao. Usitumie alama za mazoezi kutoa AC. Usitoe APK kwa msingi wa matokeo ya hati hii.
+
+## Marejeo ya usanifu
+
+- [GRID Autosport](https://www.feralinteractive.com/en/faqs/gridautosport/latest/ios/) • kutenganisha usukani na pedali kwenye skrini.
+- [Undisputed](https://store.steampowered.com/app/1451190/Undisputed/) • hatua za miguu, nafasi na muda wa kujibu.
+- Sprint ya Klytridox • mdundo wa hatua.
+
+Modeli ya gari inatokana na ArenaCarShell.fbx ya mradi. Mazingira ni ya kutengenezwa kwa msimbo. Bado yanahitaji uboreshaji wa sanaa, mwanga na majaribio ya vifaa.
