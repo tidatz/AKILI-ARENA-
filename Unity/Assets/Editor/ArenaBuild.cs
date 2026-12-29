@@ -25,11 +25,13 @@ namespace AkiliArena.Editor {
             PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.tidaacademy.akiliarena");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS,"com.tidaacademy.akiliarena");
-            PlayerSettings.Android.bundleVersionCode=3;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.Android.bundleVersionCode=4;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.insecureHttpOption=InsecureHttpOption.NotAllowed;
             string endpoint=Environment.GetEnvironmentVariable("ARENA_API_URL");
+            if(string.IsNullOrWhiteSpace(endpoint)&&Environment.GetEnvironmentVariable("ARENA_RELEASE")!="1")
+                endpoint="https://akili-arena-production.up.railway.app";
             if(!string.IsNullOrWhiteSpace(endpoint)){
                 if(!Uri.TryCreate(endpoint,UriKind.Absolute,out Uri u)||u.Scheme!="https"||u.AbsolutePath!="/"||!string.IsNullOrEmpty(u.UserInfo)||!string.IsNullOrEmpty(u.Query)||!string.IsNullOrEmpty(u.Fragment))throw new Exception("Server URL must be an HTTPS origin.");
                 var target="Assets/Resources/ArenaEndpoint.txt";
