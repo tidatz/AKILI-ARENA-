@@ -58,12 +58,25 @@ test('Payment credit requires signed matching final event and is idempotent (moc
  try{
  const p=await request('register',{name:'Payment Player',email:'pay@example.invalid',password:pw});const token=p.data.token;
  const order=await request('payments/start',{pack:'small',phone:'255712345678',requestId:'mock-order-test-12345'},token);assert.equal(order.status,202);assert.equal((await request('state',undefined,token)).data.user.coins,100);
+ const other=(await request('register',{name:'Second Player',email:'other@example.invalid',password:pw})).data.token;
+ assert.equal((await request('payments/packs',undefined,other)).data.pending,null);
+ assert.equal((await request('payments/status?id='+order.data.id,undefined,other)).status,404);
+ const receipt=(await request('payments/packs',undefined,token)).data;
+ assert.equal(receipt.pending.id,order.data.id);
+ assert.equal(receipt.balance,100);
+ assert.equal(JSON.stringify(receipt).includes('255712345678'),false);
+ const retry={pack:'small',phone:'255712345678',requestId:'mock-order-test-12345'};
+ assert.equal((await request('payments/start',retry,token)).data.id,order.data.id);
+ assert.equal((await request('payments/start',{...retry,requestId:'mock-order-test-12346'},token)).status,409);
+ assert.equal((await request('payments/start',{...retry,expectedAmount:900},token)).status,409);
  const data={id:'provider-mock-1',type:'deposit',method:'mobile',amount:1000,currency:'TZS',customer_reference:order.data.id,status:'completed'};
  const send=async(body)=>{const raw=JSON.stringify(body),stamp=String(Math.floor(Date.now()/1000)),signature=createHmac('sha256',secret).update(stamp+'.'+raw).digest('hex');return fetch(base+'/api/webhooks/abliner',{method:'POST',headers:{'Content-Type':'application/json','x-webhook-timestamp':stamp,'x-webhook-signature':signature},body:raw})};
  assert.equal((await send({id:'evt-wrong',event:'transaction.completed',data:{...data,amount:2000}})).status,409);
  const event={id:'evt-good',event:'transaction.completed',data};
  assert.equal((await send(event)).status,200);assert.equal((await send(event)).status,200);
  assert.equal((await request('state',undefined,token)).data.user.coins,200);
+ assert.equal((await request('payments/packs',undefined,token)).data.pending,null);
+ assert.equal((await request('payments/packs',undefined,token)).data.last.status,'completed');
  }finally{await new Promise(r=>{app.server.once('close',r);app.close()})}
 });
 
@@ -119,4 +132,32 @@ test('Closed-alpha invitation is admin-only, bound to email, rotated, and consum
    assert.equal(app.db.prepare('SELECT COUNT(*) n FROM access_invites WHERE redeemed IS NOT NULL').get().n,1);
    assert.equal(app.db.prepare('SELECT COUNT(*) n FROM access_invites WHERE hash=?').get(next.data.code).n,0);
  }finally{await new Promise(r=>{app.server.once('close',r);app.close()})}
+});
+
+test('After a timeout the owner can reconcile a deposit without a second charge (mock)',async t=>{
+ let deposits=0,lookups=0;
+ const adapter={enabled:true,secret,deposit:async()=>{deposits++;throw Error('timeout')},
+ lookup:async id=>{lookups++;return {id:'mock-recovered',type:'deposit',method:'mobile',amount:1000,currency:'TZS',customer_reference:id,status:'completed'}}};
+ const app=createArena({dbPath:':memory:',payments:adapter});
+ await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
+ t.after(()=>app.close());
+ const base='http://127.0.0.1:'+app.server.address().port+'/api/';
+ let cookie='';
+ async function call(path,data){
+  const r=await fetch(base+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json',cookie},body:data&&JSON.stringify(data)});
+  assert.ok(r.ok,path);
+  cookie=r.headers.get('set-cookie')?.split(';')[0]||cookie;
+  return r.json();
+ }
+ await call('register',{name:'Timeout Player',email:'timeout@example.invalid',password:pw});
+ await call('payments/start',{phone:'255712345678',pack:'small',requestId:'mock-timeout-request'});
+ const first=await call('payments/packs');
+ assert.equal(first.pending.status,'unknown');
+ assert.equal(first.balance,100);
+ for(let n=0;n<2;n++)assert.equal((await call('payments/status?id='+first.pending.id)).status,'completed');
+ const after=await call('payments/packs');
+ assert.equal(after.balance,200);
+ assert.equal(after.pending,null);
+ assert.equal(deposits,1);
+ assert.equal(lookups,1);
 });

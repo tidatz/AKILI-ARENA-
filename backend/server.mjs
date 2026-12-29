@@ -282,7 +282,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
   }
   function settleOrder(order,d){
     if(!d||d.type!=='deposit'||d.method!=='mobile'||d.currency!==order.currency||d.amount!==order.amount||d.customer_reference!==order.id||typeof d.id!=='string'||(order.provider_id&&order.provider_id!==d.id))throw fail(409,'Payment does not match order.');
-    if(order.status==='completed')return;
+    if(order.status==='completed'||(order.status==='failed'&&d.status!=='completed'))return;
     if(d.status==='completed'){credit(order.user_id,order.coins,'payment:'+order.id,'Verified coin purchase');db.prepare("UPDATE orders SET provider_id=?,status='completed' WHERE id=?").run(d.id,order.id)}
     else if(d.status==='failed')db.prepare("UPDATE orders SET provider_id=?,status='failed' WHERE id=?").run(d.id,order.id);
     else db.prepare("UPDATE orders SET provider_id=?,status='pending' WHERE id=?").run(d.id,order.id);
@@ -408,7 +408,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           if(typeof d.title!=='string'||d.title.trim().length<3||d.title.trim().length>60||(typeof d.mode!=='string'||!Object.hasOwn(MODE,d.mode))||!Number.isFinite(opens)||!Number.isFinite(closes)||closes<=clock()||closes<=opens||closes-opens>31*86400000)throw fail(400,'Invalid league schedule.');
           const id=randomUUID();transact(()=>{db.prepare('INSERT INTO league_events VALUES(?,?,?,?,?,?)').run(id,d.title.trim(),d.mode,opens,closes,clock());if(d.friendly===true)db.prepare('INSERT INTO friendly_events VALUES(?)').run(id)});return json(res,201,{id});
         }
-        if(path==='/api/admin/orders'&&method==='GET'){adminOnly(req);return json(res,200,{orders:db.prepare('SELECT id,amount,currency,coins,status,created FROM orders ORDER BY created DESC LIMIT 50').all()})}
+        if(path==='/api/admin/orders'&&method==='GET'){adminOnly(req);return json(res,200,{enabled:payments.enabled,unresolved:db.prepare("SELECT COUNT(*) n FROM orders WHERE status IN ('initiating','unknown','pending')").get().n,orders:db.prepare('SELECT id,amount,currency,coins,status,created FROM orders ORDER BY created DESC LIMIT 50').all()})}
         if(path==='/api/admin/players'&&method==='GET'){adminOnly(req);return json(res,200,{players:db.prepare("SELECT u.id,u.name,u.coins,u.xp,u.lp,CASE WHEN m.user_id IS NULL THEN 'active' ELSE 'suspended' END status,m.reason FROM users u JOIN credentials c ON c.user_id=u.id LEFT JOIN moderation m ON m.user_id=u.id WHERE c.role='player' ORDER BY u.lp DESC,u.created DESC LIMIT 200").all()})}
         if(path==='/api/admin/moderate'&&method==='POST'){
           const actor=adminOnly(req);limited('moderate:'+actor,30);const d=await body(req);
@@ -433,10 +433,15 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         }
         const id=auth(req);if(!id)throw fail(401,'Ingia kwanza.');
         if(role(id)==='admin')throw fail(403,'Admin account is not a player.');
-        if(path==='/api/payments/packs'&&method==='GET')return json(res,200,{enabled:payments.enabled,packs:Object.values(PACKS)});
+        if(path==='/api/payments/packs'&&method==='GET'){
+          const pending=db.prepare("SELECT id,status,coins,currency,amount FROM orders WHERE user_id=? AND status IN ('pending','initiating','unknown') ORDER BY created DESC LIMIT 1").get(id);
+          const last=db.prepare('SELECT id,status,coins,currency,amount FROM orders WHERE user_id=? ORDER BY created DESC LIMIT 1').get(id);
+          return json(res,200,{enabled:payments.enabled,packs:payments.enabled?Object.values(PACKS):[],pending:pending||null,last:last||null,balance:getUser(id).coins});
+        }
         if(path==='/api/payments/start'&&method==='POST'){
           if(!payments.enabled)throw fail(503,'Mobile money purchases are disabled.');
-          limited('payment:'+id,4);const d=await body(req),pack=typeof d.pack==='string'&&Object.hasOwn(PACKS,d.pack)?PACKS[d.pack]:null;if(!pack||!/^255[67]\d{8}$/.test(d.phone||'')||!/^[-a-zA-Z0-9]{16,64}$/.test(d.requestId||''))throw fail(400,'Invalid payment request.');
+          limited('payment:'+id,4);const d=await body(req),pack=typeof d.pack==='string'&&Object.hasOwn(PACKS,d.pack)?PACKS[d.pack]:null;if(auth(req)!==id)throw fail(401,'Ingia kwanza.');if(!pack||typeof d.phone!=='string'||typeof d.requestId!=='string'||!/^255[67]\d{8}$/.test(d.phone||'')||!/^[-a-zA-Z0-9]{16,64}$/.test(d.requestId||''))throw fail(400,'Invalid payment request.');
+          if((d.expectedAmount!==undefined&&d.expectedAmount!==pack.amount)||(d.expectedCoins!==undefined&&d.expectedCoins!==pack.coins))throw fail(409,'Package changed.');
           const orderId='AC-'+sha(id+':'+d.requestId).slice(0,40);
           if(db.prepare('SELECT 1 FROM orders WHERE id=?').get(orderId))return json(res,200,{id:orderId,status:db.prepare('SELECT status FROM orders WHERE id=?').get(orderId).status});
           if(db.prepare("SELECT 1 FROM orders WHERE user_id=? AND status IN ('pending','initiating','unknown')").get(id))throw fail(409,'Reconcile the existing payment first.');

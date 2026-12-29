@@ -16,7 +16,8 @@ function renderPlayers(players){
 async function dashboard(){
  const [m,p,o,l,a,d]=await Promise.all([api('admin/metrics'),api('admin/players'),api('admin/orders'),api('admin/leagues'),api('admin/audit'),api('admin/deletions')]);
  $('auth').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
- const labels={users:'Akaunti',rooms:'Vyumba',live:'Wachezaji active',completed:'Mechi kamili',coins:'AC Coins',orders:'Orders'};
+ $('paymentHealth').textContent=(o.enabled?'Maombi ya malipo yamewashwa.':'Maombi ya malipo yamezimwa.')+' Yanayosubiri uthibitisho • '+o.unresolved;
+ const labels={users:'Akaunti',rooms:'Vyumba',live:'Wanaocheza sasa',completed:'Mechi kamili',coins:'AC Coins',orders:'Maagizo'};
  $('metrics').replaceChildren();for(const [k,v] of Object.entries(labels)){const card=document.createElement('article');card.className='stat';const l=document.createElement('span');l.textContent=v;const n=document.createElement('strong');n.textContent=m[k];card.append(l,n);$('metrics').append(card)}
  renderRows($('leagues'),l.events.map(e=>({...e,kind:e.friendly?'Friendly':'Ranked',opens:new Date(e.opens).toLocaleString(),closes:new Date(e.closes).toLocaleString()})),['title','mode','kind','opens','closes']);renderPlayers(p.players);renderRows($('deletions'),d.requests.map(r=>({...r,created:new Date(r.created).toLocaleString()})),['name','user_id','created','status']);renderRows($('audit'),a.events.map(e=>({...e,created:new Date(e.created).toLocaleString()})),['action','actor','detail','created']);renderRows($('orders'),o.orders,['id','amount','coins','status']);status('')
 }
