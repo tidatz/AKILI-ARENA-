@@ -2,7 +2,7 @@
 
 Original 3D cognitive sports game for Android and iOS by TIDA Academy.
 
-**Current release stage: 1.0.0-alpha.3 candidate; Android QA build #1 (alpha.1) compiled successfully in Unity Cloud; build #2 (alpha.2) was submitted. Neither is a production-signed or store-ready release.** Backend integration tests pass. Alpha.2 adds original sculpted vehicle meshes, articulated athletes, a more secure input protocol, moderation, password changes and invite-only alpha onboarding. Art remains procedural, not the final photorealistic assets. Alpha.3 adds optional genuine email verification, one-use offline/email recovery, account management and no-fee friendly events, English/Swahili presentation and a locally rendered original Blender vehicle FBX. It requires a new QA build. No public backend, production payment traffic or iOS archive has been released. The Android APK still needs a live HTTPS endpoint and physical-device verification.
+**Current stage • Android 1.0.0-rc.3 candidate.** Open signup is enabled for players. The administrator has separate protected setup. Mobile money remains off. Device, capacity, store and real payment acceptance remain outstanding. See [release evidence](docs/RC3.md).
 
 ## Repository
 - `Unity/`: Unity 6 LTS native C# client, touch UI, three 3D arenas, lobby/match/results, profile, leaderboard, scheduled league events, daily reward, cosmetic store.
