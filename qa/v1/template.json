@@ -1,0 +1,361 @@
+{
+  "build": "",
+  "commit": "",
+  "openCritical": [
+    "LOGIN-ANDROID"
+  ],
+  "results": {
+    "onboarding": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "tutorial": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "boxing": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "racing": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "sprint": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "matchmaking": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "ranking": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "fairplay": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "reconnect": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "login": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "recovery": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "admin": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "security": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "peakLoad": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "wallet": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "paymentReceipt": {
+      "status": "UNVERIFIED",
+      "environment": "production",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "settlement": {
+      "status": "UNVERIFIED",
+      "environment": "production",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "support": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "analytics": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "androidLow": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "androidMid": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "androidHigh": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "ios": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "crashes": {
+      "status": "UNVERIFIED",
+      "environment": "devices",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "staging": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "androidSigning": {
+      "status": "UNVERIFIED",
+      "environment": "artifact",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "iosSigning": {
+      "status": "UNVERIFIED",
+      "environment": "artifact",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "restore": {
+      "status": "UNVERIFIED",
+      "environment": "isolated-restore",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "monitoring": {
+      "status": "UNVERIFIED",
+      "environment": "production",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "rollback": {
+      "status": "UNVERIFIED",
+      "environment": "staging",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "channelApproval": {
+      "status": "UNVERIFIED",
+      "environment": "review",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    },
+    "criticalReview": {
+      "status": "UNVERIFIED",
+      "environment": "review",
+      "build": "",
+      "commit": "",
+      "file": "",
+      "sha256": "",
+      "observed": "",
+      "reviewer": "",
+      "date": ""
+    }
+  }
+}

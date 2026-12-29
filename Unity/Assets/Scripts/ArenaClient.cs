@@ -56,6 +56,48 @@ namespace AkiliArena {
             practice=new PracticeSession(mode,practiceLevel,english,Guid.NewGuid().GetHashCode());
             state=practice.view;Render("lobby");
         }
+        // A no-stakes input drill before the offline clock starts. Keep the
+        // practice screen active so there are no live posts or state polls.
+        void PracticeLesson(string mode){
+            Render("lesson");
+            var card=Block(root,"Input drill",Vector2.zero,Vector2.one,Navy);
+            Strong(card,ModeName(mode),34,Accent,new Vector2(.05f,.81f),new Vector2(.61f,.96f));
+            Btn(card,"Rudi",new Vector2(.63f,.82f),new Vector2(.77f,.94f),()=>Render("practice"));
+            var begin=Btn(card,Local("Ruka","Skip"),new Vector2(.79f,.82f),new Vector2(.96f,.94f),()=>BeginSolo(mode),true);
+            var label=begin.GetComponentInChildren<Text>();
+            var hint=Strong(card,"",32,White,new Vector2(.06f,.57f),new Vector2(.94f,.75f));
+            var help=Strong(card,"",21,Gold,new Vector2(.06f,.45f),new Vector2(.94f,.57f));
+            bool race=mode=="racing",box=mode=="boxing";
+            string[] keys=race?new[]{"gas","wheel","brake"}:box?new[]{"move","attack","block","counter"}:new[]{"L","R","R","L"};
+            string[] cues=race?new[]{Local("Gusa pedali ndefu","Press the tall pedal"),Local("Geuza usukani kulia","Drag the wheel right"),Local("Gusa breki","Tap the brake")}:
+                box?new[]{Local("Sogea kulia","Slide right"),Local("Piga ngumi","Throw a punch"),Local("Zuia kwa ngao","Tap the shield"),Local("Jibu kwa mshale","Tap the return arrow")}:
+                new[]{Local("Kushoto","Left"),Local("Kulia","Right"),Local("Kulia tena","Right again"),Local("Kushoto","Left")};
+            int index=0;
+            void ShowCue(){
+                hint.text=index==keys.Length?Local("Uko tayari! Bonyeza Anza.","Ready! Press Start."):(index+1)+" / "+keys.Length+"    "+cues[index];
+                help.text=Local("Mazoezi bila muda wala gharama ya AC","No timer or AC cost");
+                if(index==keys.Length)label.text=Local("Anza","Start");
+            }
+            void Hit(string key,float value){
+                if(index>=keys.Length||value<.25f)return;
+                if(key!=keys[index]){help.text=Local("Jaribu tena. Fuata maelekezo hapo juu.","Try again. Follow the cue above.");return;}
+                index++;ShowCue();
+            }
+            if(race){
+                Pad("wheel",.02f,.03f,.25f,.39f,v=>Hit("wheel",v),White);
+                Pad("gas",.855f,.04f,.14f,.27f,v=>Hit("gas",v),Accent);
+                Pad("brake",.71f,.04f,.135f,.23f,v=>Hit("brake",v),Gold);
+            }else if(box){
+                Pad("move",.02f,.03f,.20f,.34f,v=>Hit("move",v),White);
+                Pad("attack",.84f,.04f,.15f,.26f,v=>Hit("attack",v),Accent);
+                Pad("block",.705f,.04f,.125f,.22f,v=>Hit("block",v),White);
+                Pad("counter",.55f,.04f,.13f,.22f,v=>Hit("counter",v),Gold);
+            }else{
+                Pad("L",.04f,.04f,.22f,.32f,v=>Hit("L",v),Accent);
+                Pad("R",.74f,.04f,.22f,.32f,v=>Hit("R",v),Accent);
+            }
+            ShowCue();
+        }
         void SoloMenu(){
             Label(root,Local("Mazoezi • Bila intaneti","Practice • Offline"),34,White,new Vector2(.06f,.73f),new Vector2(.94f,.85f));
             Label(root,Local("Chagua ugumu, kisha mchezo. Coins na LP hazibadiliki.","Choose difficulty, then a game. Coins and LP stay unchanged."),22,Muted,new Vector2(.06f,.64f),new Vector2(.95f,.73f));
@@ -66,7 +108,7 @@ namespace AkiliArena {
             string[] modes={"racing","boxing","sprint"};
             for(int i=0;i<3;i++){
                 string m=modes[i];float x=.06f+i*.30f;
-                Btn(root,ModeName(m)+"\n"+(i==1?"1 BOT":"3 BOTS"),new Vector2(x,.25f),new Vector2(x+.28f,.44f),()=>BeginSolo(m),true);
+                Btn(root,ModeName(m)+"\n"+(i==1?"1 BOT":"3 BOTS"),new Vector2(x,.25f),new Vector2(x+.28f,.44f),()=>PracticeLesson(m),true);
             }
             Btn(root,"Rudi",new Vector2(.35f,.09f),new Vector2(.65f,.21f),ClosePractice);
         }
@@ -75,7 +117,7 @@ namespace AkiliArena {
             if(receivedAt>0&&Time.unscaledTime>receivedAt&&!networkIssue){
                 receivedAt=0;error="";uiDirty=true;
             }
-            if(screen=="practice")return;
+            if(screen=="practice"||screen=="lesson")return;
             if(practice!=null){
                 if(screen!="confirmLeave"&&practice.Advance(Time.deltaTime))uiDirty=true;
                 if(uiDirty){uiDirty=false;Refresh();}
