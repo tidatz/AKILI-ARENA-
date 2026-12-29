@@ -22,11 +22,11 @@ namespace AkiliArena.Editor {
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
             PlayerSettings.companyName="TIDA Academy";PlayerSettings.productName="AKILI ARENA";
             bool release=Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1";
-            PlayerSettings.bundleVersion="1.0.0-rc.2";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+            PlayerSettings.bundleVersion="1.0.0-rc.3";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.tidaacademy.akiliarena");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS,"com.tidaacademy.akiliarena");
-            PlayerSettings.Android.bundleVersionCode=7;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.Android.bundleVersionCode=8;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.insecureHttpOption=InsecureHttpOption.NotAllowed;

@@ -16,6 +16,10 @@ test('Admin cannot be claimed via public registration; secure bootstrap is one-t
  assert.equal((await call('admin/metrics',undefined,undefined,admin.cookie)).status,200);
  const p=await call('register',{name:'Player One',email:'p@example.invalid',password:pw});assert.equal(p.status,201);
  assert.equal((await call('admin/metrics',undefined,p.data.token)).status,403);
+ assert.equal((await call('admin/invites',{email:'join@example.test'},undefined,admin.cookie)).status,409);
+ assert.equal((await call('health')).data.setupAvailable,false);
+ const login=await call('login',{email:'P@EXAMPLE.INVALID',password:pw});
+ assert.equal(login.status,200);assert.equal(login.data.user.id,p.data.user.id);assert.equal(login.data.user.coins,100);
  assert.equal((await call('state',undefined,p.data.token)).data.user.coins,100);
  assert.equal((await call('payments/start',{pack:'small'},p.data.token)).status,503);
  assert.equal((await call('login',{email:'p@example.invalid',password:'wrong-password-long'})).status,401);

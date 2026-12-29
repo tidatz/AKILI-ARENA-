@@ -11,14 +11,14 @@ Verify the displayed allowance and plan before creating resources; do not activa
    - `ARENA_DB=/data/arena/arena.sqlite`
    - `ARENA_REQUIRE_PERSISTENT=1`
    - `ARENA_SECURE_COOKIE=1`
-   - `ARENA_REGISTRATION_MODE=invite` (admin creates email-bound single-use invitations until verified onboarding is implemented).
-   - `ARENA_MAX_PLAYERS=200` (closed-alpha registration cap, not a concurrency claim).
+   - `ARENA_REGISTRATION_MODE=open` (player signup without invitations, email ownership is not verified).
+   - `ARENA_MAX_PLAYERS=0` (no account count cap, free hosting still has capacity limits).
    - `ARENA_ADMIN_EMAIL`: the owner-approved email.
    - `ARENA_ADMIN_INVITE`: a privately generated random one-time code, minimum 32 characters.
    - `ABLINER_ENABLED=0` (no real payments).
    - Leave the Railway-provided PORT intact. If the platform overrides runtime UID and cannot create the volume subfolder, set `RAILWAY_RUN_UID=0` only for startup; the entrypoint drops to UID/GID 1000 before listening.
 5. Deploy; configure a health check at `/api/health`. Generate the Railway HTTPS domain; set `ARENA_PUBLIC_ORIGIN` to that exact origin with no trailing slash, then redeploy. Do not expose SQLite or a database port.
-6. Open the HTTPS root, complete first-time admin setup using the invite, and choose a new password. Then generate individual player invitations in the dashboard; share each code privately with the intended tester. A new invitation invalidates prior unused codes for that email. Remove the invite after successful setup. Do not share the invite or API secrets in chat or commit them to Git.
+6. Open the HTTPS root, complete first-time admin setup using the invite, and choose a new password. Players register from the app or account centre. Remove the admin setup invite after successful setup. Do not share the invite or API secrets in chat or commit them to Git.
 7. In Unity Cloud set `ARENA_API_URL` to this HTTPS origin. Pre-export method: `AkiliArena.Editor.ArenaBuild.PreExport`. Build a new Android QA APK (alpha.3; older build #1 does not support the match input protocol), and test at least four distinct players, all modes, league scheduling, session/wallet security, restart and persistence. Verify account and wallet survive a restart; interrupted matches should refund once. Check live CPU/RAM, volume and egress usage, latency, cold starts, and free-credit usage before expanding.
 8. Keep payments disabled. Test account deletion, offline recovery and friendly league standings. The account centre is /account.html; /privacy.html is preliminary privacy information, not a final reviewed release policy. Verified registration may be activated only after configuring RESEND_API_KEY and ARENA_EMAIL_FROM with an approved sender and live testing. Do not publish to an app store until production gates in DEPLOYMENT.md have passed. Free-tier capacity and store costs must be assessed separately.
 

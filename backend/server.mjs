@@ -34,7 +34,7 @@ const json = (res,status,data) => { if (!res.writableEnded) {res.writeHead(statu
 const fail = (status,message) => Object.assign(new Error(message),{status});
 const tokenFrom = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1] || /(?:^|;\s*)arena_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
 const publicUser = u => ({id:u.id,name:u.name,coins:u.coins,xp:u.xp,lp:u.lp,skin:u.skin,league:u.lp>=1000?'Diamond':u.lp>=500?'Gold':u.lp>=150?'Silver':'Bronze'});
-const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png'};
+const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'};
 
 export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/arena.sqlite'), fast=false, clock=Date.now, adminEmail=process.env.ARENA_ADMIN_EMAIL, adminInvite=process.env.ARENA_ADMIN_INVITE, registrationMode=process.env.ARENA_REGISTRATION_MODE||'open', mailer=new ArenaMailer(), payments=new Abliner() }={}) {
   if(!['open','invite','verified'].includes(registrationMode))throw Error('Invalid registration mode.');
@@ -297,10 +297,10 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       const url=new URL(req.url,'http://arena.local'),path=url.pathname,method=req.method;
       if(path.startsWith('/api/')){
         if(method==='POST')safeOrigin(req);
-        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-alpha.3',registrationMode,emailRecovery:mailer.enabled});
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.3',setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled});
         if(path==='/api/register'&&method==='POST'){
           limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
-          if(typeof d.name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name)||!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
+          if(typeof d.name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name)||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
           if(email===normalizedEmail(adminEmail))throw fail(403,'Use the secure admin setup page.');
           const pass=await hashPassword(d.password);capacity();if(db.prepare('SELECT 1 FROM credentials WHERE email=?').get(email))throw fail(409,'Account already exists.');
           if(registrationMode==='verified'){
@@ -418,7 +418,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           if(d.suspend){revoke(d.id);leave(d.id)}return json(res,200,{ok:true});
         }
         if(path==='/api/admin/invites'&&method==='POST'){
-          const actor=adminOnly(req);limited('invite:'+actor,30);const d=await body(req),email=normalizedEmail(d.email);
+          const actor=adminOnly(req);if(registrationMode!=='invite')throw fail(409,'Player invitations disabled.');limited('invite:'+actor,30);const d=await body(req),email=normalizedEmail(d.email);
           if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||email===normalizedEmail(adminEmail)||db.prepare('SELECT 1 FROM credentials WHERE email=?').get(email))throw fail(400,'Choose an email without an existing account.');
           const code=randomBytes(20).toString('hex'),now=clock(),expires=now+7*86400000;
           transact(()=>{db.prepare('UPDATE access_invites SET expires=? WHERE email=? AND redeemed IS NULL AND expires>?').run(now,email,now);db.prepare('INSERT INTO access_invites(hash,email,issuer,created,expires) VALUES(?,?,?,?,?)').run(sha(code),email,actor,now,expires);audit(actor,'issue-invite','player-registration','One-time invitation issued')});

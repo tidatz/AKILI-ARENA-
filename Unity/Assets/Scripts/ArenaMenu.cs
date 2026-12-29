@@ -1,0 +1,93 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace AkiliArena {
+    public partial class ArenaClient {
+        bool registering;
+        Texture2D sports,shade;
+        Sprite tile;
+        Text submitLabel;
+        const string Art="ArenaSports";
+        void Round(RectTransform rect){
+            if(tile==null){
+                var t=new Texture2D(32,32,TextureFormat.RGBA32,false);
+                for(int y=0;y<32;y++)for(int x=0;x<32;x++){
+                    float dx=Mathf.Max(0,Mathf.Abs(x-15.5f)-4),dy=Mathf.Max(0,Mathf.Abs(y-15.5f)-4);
+                    t.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(12-Mathf.Sqrt(dx*dx+dy*dy))));
+                }
+                t.Apply(false,true);tile=Sprite.Create(t,new Rect(0,0,32,32),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect,new Vector4(14,14,14,14));
+            }
+            var img=rect.GetComponent<Image>();img.sprite=tile;img.type=Image.Type.Sliced;
+        }
+        RawImage Picture(Transform parent,Texture2D texture,Vector2 lo,Vector2 hi,Rect uv){
+            var obj=new GameObject("Artwork",typeof(RectTransform),typeof(RawImage));
+            obj.transform.SetParent(parent,false);
+            var pic=obj.GetComponent<RawImage>();pic.texture=texture;pic.uvRect=uv;pic.raycastTarget=false;
+            var r=pic.rectTransform;r.anchorMin=lo;r.anchorMax=hi;r.offsetMin=r.offsetMax=Vector2.zero;
+            return pic;
+        }
+        void Poster(Transform parent,int sport,Vector2 lo,Vector2 hi){
+            if(sports==null)sports=Resources.Load<Texture2D>(Art);
+            if(sports==null)return;
+            var uv=sport<0?new Rect(.01f,.02f,.98f,.96f):new Rect(sport/3f+.005f,sport==0 ? .36f : .55f,.322f,.255f);
+            Picture(parent,sports,lo,hi,uv);
+            if(shade==null){
+                shade=new Texture2D(1,128,TextureFormat.RGBA32,false);shade.wrapMode=TextureWrapMode.Clamp;
+                for(int i=0;i<128;i++)shade.SetPixel(0,i,new Color(.02f,.05f,.10f,Mathf.SmoothStep(1,0,i/74f)));
+                shade.Apply(false,true);
+            }
+            Picture(parent,shade,lo,hi,new Rect(0,0,1,1));
+        }
+        Text Strong(Transform parent,string s,int size,Color tint,Vector2 lo,Vector2 hi){
+            var label=Label(parent,s,size,tint,lo,hi);
+            label.fontStyle=FontStyle.Bold;label.resizeTextForBestFit=true;
+            label.resizeTextMinSize=14;label.resizeTextMaxSize=size;return label;
+        }
+        void AuthTab(bool create){
+            if(create==registering)return;
+            string address=email.text;
+            registering=create;error="";Render("login");email.text=address;
+        }
+        void AccessPanel(){
+            nickname=null;inviteInput=null;urlInput=null;
+            Poster(root,-1,new Vector2(0,.075f),new Vector2(.49f,.875f));
+            Strong(root,Local("CHEZA  •  SHINDANA","PLAY  •  COMPETE"),19,Accent,new Vector2(.04f,.32f),new Vector2(.47f,.38f));
+            Strong(root,Local("Chagua kasi yako.","Find your pace."),40,White,new Vector2(.04f,.235f),new Vector2(.48f,.33f));
+            Btn(root,Local("Mazoezi bila intaneti","Offline practice"),new Vector2(.04f,.115f),new Vector2(.44f,.213f),OpenPractice);
+            body=Block(root,"Player access",new Vector2(.51f,.08f),new Vector2(.98f,.86f),Panel);Round(body);
+            Btn(body,"Ingia",new Vector2(.05f,.845f),new Vector2(.49f,.975f),()=>AuthTab(false),!registering);
+            Btn(body,"Jisajili",new Vector2(.51f,.845f),new Vector2(.95f,.975f),()=>AuthTab(true),registering);
+            Strong(body,registering?Local("Akaunti mpya • 100 AC bure","New account • 100 AC free"):Local("Karibu tena","Welcome back"),28,White,new Vector2(.055f,.72f),new Vector2(.95f,.835f));
+            if(registering){
+                nickname=Field(body,Local("Jina la mchezaji (2–24)","Player name (2–24)"),new Vector2(.05f,.595f),new Vector2(.95f,.71f));
+                nickname.characterLimit=24;
+            }
+            float offset=registering?0:.085f;
+            email=Field(body,Local("Barua pepe","Email address"),new Vector2(.05f,.455f+offset),new Vector2(.95f,.575f+offset),InputField.ContentType.EmailAddress);
+            password=Field(body,Local("Nenosiri (angalau 12)","Password (12 or more)"),new Vector2(.05f,.315f+offset),new Vector2(.715f,.435f+offset),InputField.ContentType.Password);
+            var reveal=Btn(body,Local("Onyesha","Show"),new Vector2(.72f,.315f+offset),new Vector2(.95f,.435f+offset),()=>{});
+            var caption=reveal.GetComponentInChildren<Text>();caption.fontSize=19;caption.color=Accent;
+            reveal.onClick.AddListener(()=>{
+                bool show=password.inputType==InputField.InputType.Password;
+                password.inputType=show?InputField.InputType.Standard:InputField.InputType.Password;
+                password.ForceLabelUpdate();caption.text=show?Local("Ficha","Hide"):Local("Onyesha","Show");
+            });
+            var submit=Btn(body,registering?Local("Fungua akaunti","Create account"):T("Ingia"),new Vector2(.05f,.145f),new Vector2(.95f,.285f),()=>AccessAccount(registering),true);
+            submitLabel=submit.GetComponentInChildren<Text>();
+            if(registering)Btn(body,Local("Faragha","Privacy"),new Vector2(.23f,.012f),new Vector2(.77f,.132f),()=>Application.OpenURL(ArenaConfig.Endpoint+"/privacy.html"));
+            else Btn(body,Local("Umesahau nenosiri?","Forgot password?"),new Vector2(.12f,.012f),new Vector2(.88f,.132f),OpenAccountCentre);
+            status.color=new Color32(255,189,133,255);status.resizeTextForBestFit=true;status.resizeTextMaxSize=22;status.resizeTextMinSize=14;
+        }
+        void SportTile(string name,string description,string mode,float x,float x2){
+            int i=mode=="racing"?0:mode=="boxing"?1:2;
+            Color tint=i==0?Accent:i==1?new Color32(255,158,98,255):new Color32(180,161,255,255);
+            var box=Block(root,name,new Vector2(x,.215f),new Vector2(x2,.69f),Panel);Round(box);
+            Poster(box,i,new Vector2(0,.36f),Vector2.one);
+            Strong(box,name,26,White,new Vector2(.05f,.385f),new Vector2(.98f,.525f));
+            var line=Label(box,T(description).Replace("\n"," • "),17,Muted,new Vector2(.05f,.22f),new Vector2(.96f,.38f));
+            line.resizeTextForBestFit=true;line.resizeTextMinSize=13;line.resizeTextMaxSize=17;
+            var join=Btn(box,Local("Jiunge  •  10 AC","Join  •  10 AC"),new Vector2(.045f,.04f),new Vector2(.955f,.222f),()=>Post("join",JsonUtility.ToJson(new Join{mode=mode})),true);
+            join.GetComponent<Image>().color=tint;
+        }
+    }
+}

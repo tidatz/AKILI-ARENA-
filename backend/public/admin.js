@@ -29,4 +29,9 @@ $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText($('inv
 $('moderationCancel').onclick=()=>{$('moderation').reset();$('moderation').hidden=true};
 $('moderation').addEventListener('submit',async e=>{e.preventDefault();const form=e.target,button=$('moderationConfirm');button.disabled=true;try{const d=Object.fromEntries(new FormData(form));d.suspend=d.suspend==='true';await api('admin/moderate',d);form.reset();form.hidden=true;await dashboard();status('Hali ya akaunti imebadilishwa.')}catch(error){status(error.message)}finally{button.disabled=false}});
 $('passwordChange').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('account/password',Object.fromEntries(new FormData(e.target)));e.target.reset();status('Password imebadilishwa. Session za zamani zimefungwa.')}catch(error){status(error.message)}finally{button.disabled=false}});
+api('health').then(s=>{
+ $('inviteSection').hidden=s.registrationMode!=='invite';
+ $('openSection').hidden=s.registrationMode!=='open';
+ $('setupSection').hidden=!s.setupAvailable;
+}).catch(()=>{});
 dashboard().catch(()=>{});

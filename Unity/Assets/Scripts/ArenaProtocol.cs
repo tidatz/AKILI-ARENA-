@@ -8,7 +8,7 @@ namespace AkiliArena {
     [Serializable] public class Result { public string id,name; public int rank,reward,correct,score,progress; public bool forfeit,draw,eligible; }
     [Serializable] public class Room { public string id,mode,status,phase; public int min,max,round,distance; public bool friendly; public long startAt,started,endsAt,roundEnds; public Athlete[] players; public Gate challenge; public Result[] results; public string[] pattern; }
     [Serializable] public class State { public Profile user; public string token,role,registrationId; public bool verificationRequired; public string[] inventory; public bool dailyClaimed; public long serverTime; public Room room; }
-    [Serializable] public class Access { public string email,password,name,invite; }
+    [Serializable] public class Access { public string email,password,name; }
     [Serializable] public class Join { public string mode,eventId; }
     [Serializable] public class LeagueEvent { public string id,title,mode; public long opens,closes; public int friendly; }
     [Serializable] public class Leagues { public LeagueEvent[] events; }
