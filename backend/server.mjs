@@ -349,6 +349,13 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           if(!c||!passwordValid(d.password)||!await passwordMatches(d.password,c.password)||auth(req)!==id||db.prepare('SELECT password FROM credentials WHERE user_id=?').get(id)?.password!==c.password)throw fail(400,'Invalid password.');
           const code=newCode(),expires=clock()+365*86400000;putRecovery(id,'offline',code,expires);return json(res,201,{code,expires});
         }
+        if(path==='/api/account/profile'&&method==='GET'){
+          const id=auth(req);if(!id)throw fail(401,'Sign in first.');
+          limited('profile:'+id,60);
+          const account=db.prepare('SELECT email,role FROM credentials WHERE user_id=?').get(id);
+          if(!account)throw fail(401,'Sign in first.');
+          return json(res,200,{account,profile:publicUser(getUser(id)),verified:!!db.prepare('SELECT 1 FROM email_verified WHERE user_id=?').get(id)});
+        }
         if(path==='/api/account/data'&&method==='GET'){
           const id=auth(req);if(!id)throw fail(401,'Sign in first.');limited('export:'+id,5);
           const c=db.prepare('SELECT email,role FROM credentials WHERE user_id=?').get(id);

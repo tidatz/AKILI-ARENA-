@@ -1,5 +1,17 @@
 const $=id=>document.getElementById(id);
-async function api(path,data){const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data===undefined?undefined:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
+async function api(path,data){const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data===undefined?undefined:JSON.stringify(data)});if((r.status===401||r.status===403)&&path.startsWith('admin/')&&path!=='admin/setup'){
+  if(!$('dashboard').hidden){
+   $('dashboard').hidden=$('logout').hidden=true;
+   $('auth').hidden=false;
+   for(const id of ['metrics','players','leagues','orders','audit','deletions'])$(id).replaceChildren();
+   $('inviteCode').value='';$('inviteOutput').hidden=true;
+   $('moderation').reset();$('moderation').hidden=true;
+   $('passwordChange').reset();
+   $('paymentHealth').textContent='';
+  }
+  throw new Error('Ingia tena kwa akaunti ya msimamizi.');
+ }
+ const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
 const status=t=>$('status').textContent=t;
 function renderRows(el,rows,keys){el.replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const k of keys){const td=document.createElement('td');td.textContent=String(row[k]??'');tr.append(td)}el.append(tr)}}
 function renderPlayers(players){
