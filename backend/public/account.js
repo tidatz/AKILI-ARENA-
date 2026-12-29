@@ -11,7 +11,35 @@ async function api(path,data){
  const result=await response.json();if(!response.ok)throw new Error(result.error||'Request failed');return result;
 }
 function wipeCode(){$('recoveryCode').value='';$('recoveryResult').hidden=true}
-function loggedOut(){viewEpoch++;profileId='';resetWallet();$('displayName').textContent=$('summary').textContent='';wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true}
+const helpTopics={access:'Kuingia',wallet:'Salio',game:'Mechi',payment:'Malipo'};
+const helpStates={open:'Imepokelewa',review:'Inakaguliwa',closed:'Imefungwa'};
+async function listHelp(){
+ const epoch=viewEpoch;
+ try{
+  const data=await api('support');
+  if(epoch!==viewEpoch)return;
+  $('helpList').replaceChildren();
+  for(const t of data.tickets){
+   const li=document.createElement('li');
+   li.textContent=helpTopics[t.topic]+' • '+t.id.slice(0,8)+' • '+helpStates[t.status];
+   $('helpList').append(li);
+  }
+  $('helpStatus').textContent=data.tickets.length?'':'Bado huna maombi.';
+ }catch{if(epoch===viewEpoch)$('helpStatus').textContent='Imeshindikana kusoma maombi.'}
+}
+$('checkHelp').onclick=listHelp;
+$('helpForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const epoch=viewEpoch,form=e.target,b=form.querySelector('button'),d=Object.fromEntries(new FormData(form));b.disabled=true;
+ try{
+  const result=await api('support',{topic:d.topic,orderId:d.topic==='payment'?d.orderId.trim():undefined});
+  if(epoch!==viewEpoch)return;
+  form.reset();await listHelp();
+  if(epoch===viewEpoch)$('helpStatus').textContent='Ombi lako • '+result.id.slice(0,8);
+ }catch(err){if(epoch===viewEpoch)$('helpStatus').textContent=err.message}
+ finally{b.disabled=false}
+});
+function loggedOut(){$('helpList').replaceChildren();$('helpStatus').textContent='';$('helpForm').reset();viewEpoch++;profileId='';resetWallet();$('displayName').textContent=$('summary').textContent='';wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true}
 let profileId='',viewEpoch=0;
 async function dashboard(){
  const epoch=++viewEpoch;
@@ -19,7 +47,7 @@ async function dashboard(){
  if(epoch!==viewEpoch)return;
  if(d.account.role==='admin'){location.replace('/');return}
  profileId=d.profile.id;
- $('access').hidden=true;$('manage').hidden=false;$('logout').hidden=false;$('displayName').textContent=d.profile.name;$('summary').textContent=d.account.email+' • '+(d.verified?'Email imethibitishwa':'Email haijathibitishwa');resetWallet();$('playTip').hidden=$('deleteSection').hidden=d.account.role!=='player';if(d.account.role==='player')loadWallet()}
+ $('access').hidden=true;$('manage').hidden=false;$('logout').hidden=false;$('displayName').textContent=d.profile.name;$('summary').textContent=d.account.email+' • '+(d.verified?'Email imethibitishwa':'Email haijathibitishwa');resetWallet();$('playTip').hidden=$('deleteSection').hidden=d.account.role!=='player';if(d.account.role==='player'){loadWallet();listHelp()}}
 function bind(id,fn){$(id).addEventListener('submit',async e=>{e.preventDefault();const form=e.target,b=form.querySelector('button');b.disabled=true;try{await fn(Object.fromEntries(new FormData(form)));form.reset()}catch(error){
  if(id==='register'&&error.message==='Account already exists.'){
   tab(false);

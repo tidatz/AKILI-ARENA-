@@ -73,3 +73,12 @@ test('Admin can save a recovery code from the dashboard and hide it',()=>page('a
  assert.equal(get('adminCode').value,'');
  assert.equal(get('adminCodeBox').hidden,true);
 }));
+test('Player files a game ticket, refreshes, and clears the case on logout',()=>page('account',async({get,submit,password})=>{
+ await submit('register',{email:'player@example.invalid',password,name:'Amani'});
+ await submit('helpForm',{topic:'game'});
+ assert.match(get('helpStatus').textContent,/Ombi lako/);
+ await get('checkHelp').onclick();
+ assert.match(get('helpList').children[0].textContent,/Mechi.*Imepokelewa/);
+ await get('logout').onclick();
+ assert.equal(get('helpList').children.length,0);
+}));

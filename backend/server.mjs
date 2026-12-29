@@ -30,7 +30,12 @@ const hashPassword=async v=>{const salt=randomBytes(16).toString('hex');return s
 const passwordMatches=async(v,stored)=>{const [salt,digest]=(stored||'00000000000000000000000000000000:').split(':');return equal((await derive(v,salt,64)).toString('hex'),digest)};
 const sha = t => createHash('sha256').update(t).digest('hex');
 const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
-const json = (res,status,data) => { if (!res.writableEnded) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));} };
+// Legacy Unity clients may turn an explicit null into an inline Room instance.
+// Keep all web/API consumers on the original null contract. This is presentation only.
+const unityClient=req=>/^UnityPlayer\//i.test(req.headers['user-agent']||'');
+const json = (res,status,data) => {
+ if(data?.room===null&&unityClient(res.req))data={...data,room:undefined};
+ if (!res.writableEnded) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));} };
 const fail = (status,message) => Object.assign(new Error(message),{status});
 const tokenFrom = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1] || /(?:^|;\s*)arena_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
 const publicUser = u => ({id:u.id,name:u.name,coins:u.coins,xp:u.xp,lp:u.lp,skin:u.skin,league:u.lp>=1000?'Diamond':u.lp>=500?'Gold':u.lp>=150?'Silver':'Bronze'});
@@ -46,6 +51,8 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
     CREATE TABLE IF NOT EXISTS league_events(id TEXT PRIMARY KEY,title TEXT NOT NULL,mode TEXT NOT NULL,opens INTEGER NOT NULL,closes INTEGER NOT NULL,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS credentials(user_id TEXT PRIMARY KEY REFERENCES users(id),email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('player','admin')));
     CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),amount INTEGER NOT NULL,coins INTEGER NOT NULL,currency TEXT NOT NULL,provider_id TEXT UNIQUE,status TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS help_tickets(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,topic TEXT NOT NULL,order_id TEXT,status TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS help_owner ON help_tickets(user_id,status,created);
     CREATE TABLE IF NOT EXISTS webhook_events(id TEXT PRIMARY KEY,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),delta INTEGER NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL);
@@ -297,7 +304,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       const url=new URL(req.url,'http://arena.local'),path=url.pathname,method=req.method;
       if(path.startsWith('/api/')){
         if(method==='POST')safeOrigin(req);
-        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.5',checkoutEnabled:Boolean(payments.enabled),setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled});
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.6',checkoutEnabled:Boolean(payments.enabled),setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled});
         if(path==='/api/register'&&method==='POST'){
           limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
           if(typeof d.name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name)||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
@@ -405,6 +412,29 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           transact(()=>{db.prepare('INSERT INTO users(id,name,coins,created) VALUES(?,?,0,?)').run(id,name.trim(),clock());credit(id,100,'welcome:'+id,'Welcome bonus');db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(token),id,clock()+30*86400000)});
           res.setHeader('Set-Cookie',cookie(req,token));return json(res,201,snapshot(id));
         }
+        if(path==='/api/admin/operations'&&method==='GET'){
+          adminOnly(req);
+          const since=clock()-86400000;
+          const tickets=db.prepare(`SELECT t.id,u.name,t.topic,t.order_id,o.status payment,t.status,t.created
+           FROM help_tickets t JOIN users u ON t.user_id=u.id LEFT JOIN orders o ON o.id=t.order_id
+           ORDER BY (t.status='closed'),t.created ASC LIMIT 100`).all();
+          const games=db.prepare(`SELECT mode,COUNT(*) games FROM matches WHERE created>=? AND status='done' GROUP BY mode`).all(since);
+          const audience=db.prepare(`SELECT COUNT(*) players,COALESCE(SUM(n>1),0) repeatPlayers FROM
+           (SELECT e.user_id, COUNT(*) n FROM entries e JOIN matches m ON m.id=e.match_id WHERE m.status='done' AND m.created>=? GROUP BY e.user_id)`).get(since);
+          const delayed=db.prepare("SELECT COUNT(*) n FROM orders WHERE status IN ('unknown','initiating','pending') AND created<=?").get(clock()-900000).n;
+          return json(res,200,{tickets,games,audience,delayed});
+        }
+        if(path==='/api/admin/support'&&method==='POST'){
+          const actor=adminOnly(req),d=await body(req);
+          if(adminOnly(req)!==actor)throw fail(403,'Access denied.');
+          if(typeof d.id!=='string'||!['review','closed'].includes(d.status))throw fail(400,'Invalid update.');
+          transact(()=>{
+            const updated=db.prepare("UPDATE help_tickets SET status=?,updated=? WHERE id=? AND status=?").run(d.status,clock(),d.id,d.status==='review'?'open':'review');
+            if(!updated.changes)throw fail(409,'Hali imebadilika. Sasisha ukurasa.');
+            audit(actor,'support-'+d.status,d.id,'Ticket status only');
+          });
+          return json(res,200,{ok:true});
+        }
         if(path==='/api/admin/metrics'&&method==='GET'){
           adminOnly(req);
           return json(res,200,{users:db.prepare('SELECT COUNT(*) n FROM users').get().n,rooms:rooms.size,live:[...rooms.values()].filter(r=>r.status==='active').reduce((n,r)=>n+r.players.size,0),orders:db.prepare('SELECT COUNT(*) n FROM orders').get().n,coins:db.prepare('SELECT COALESCE(SUM(coins),0) n FROM users').get().n,completed:db.prepare("SELECT COUNT(*) n FROM matches WHERE status='done'").get().n});
@@ -440,6 +470,22 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         }
         const id=auth(req);if(!id)throw fail(401,'Ingia kwanza.');
         if(role(id)==='admin')throw fail(403,'Admin account is not a player.');
+        if(path==='/api/support'&&method==='GET'){
+          return json(res,200,{tickets:db.prepare('SELECT id,topic,status,created FROM help_tickets WHERE user_id=? ORDER BY created DESC,rowid DESC LIMIT 20').all(id)});
+        }
+        if(path==='/api/support'&&method==='POST'){
+          limited('support:'+id,8);
+          const d=await body(req);
+          if(auth(req)!==id)throw fail(401,'Ingia kwanza.');
+          if(!['payment','access','game','wallet'].includes(d.topic))throw fail(400,'Chagua aina ya msaada.');
+          const ref=d.topic==='payment'?d.orderId:null;
+          if(d.topic==='payment'&&(typeof ref!=='string'||!db.prepare('SELECT 1 FROM orders WHERE user_id=? AND id=?').get(id,ref)))throw fail(400,'Hakiki namba ya agizo lako.');
+          const existing=db.prepare("SELECT id,status FROM help_tickets WHERE user_id=? AND topic=? AND order_id IS ? AND status!='closed'").get(id,d.topic,ref);
+          if(existing)return json(res,200,existing);
+          const ticket=randomUUID();
+          db.prepare("INSERT INTO help_tickets VALUES(?,?,?,?,'open',?,?)").run(ticket,id,d.topic,ref,clock(),clock());
+          return json(res,201,{id:ticket,status:'open'});
+        }
         if(path==='/api/payments/packs'&&method==='GET'){
           const pending=db.prepare("SELECT id,status,coins,currency,amount FROM orders WHERE user_id=? AND status IN ('pending','initiating','unknown') ORDER BY created DESC LIMIT 1").get(id);
           const last=db.prepare('SELECT id,status,coins,currency,amount FROM orders WHERE user_id=? ORDER BY created DESC LIMIT 1').get(id);
@@ -490,6 +536,8 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         if(path==='/api/join'){join(id,data.mode,data.eventId||null);return json(res,200,snapshot(id))}
         if(path==='/api/leave'){
           const current=roomFor(id);
+          if(!current&&unityClient(req)&&(data.roomId===''||data.roomId===null)&&data.waitingOnly===true)
+            return json(res,200,snapshot(id));
           if(data.roomId!==undefined&&data.roomId!==current?.id)throw fail(409,'Chumba kimebadilika.');
           if(current?.status==='active'&&data.waitingOnly===true)throw fail(409,'Mechi imeanza. Chagua Acha kuthibitisha.');
           leave(id);

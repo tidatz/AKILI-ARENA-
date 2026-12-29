@@ -26,7 +26,7 @@ async function api(path,data){const r=await fetch('/api/'+path,{method:data===un
   if(!$('dashboard').hidden){
    $('dashboard').hidden=$('logout').hidden=true;
    $('auth').hidden=false;
-   for(const id of ['metrics','players','leagues','orders','audit','deletions'])$(id).replaceChildren();
+   for(const id of ['metrics','players','leagues','orders','audit','deletions','tickets','ops','delays'])$(id).replaceChildren();
    $('inviteCode').value='';$('inviteOutput').hidden=true;
    $('moderation').reset();$('moderation').hidden=true;
    $('passwordChange').reset();hideRecovery();$('adminRecovery').reset();
@@ -49,7 +49,27 @@ function renderPlayers(players){
  }
 }
 async function dashboard(){
- const [m,p,o,l,a,d]=await Promise.all([api('admin/metrics'),api('admin/players'),api('admin/orders'),api('admin/leagues'),api('admin/audit'),api('admin/deletions')]);
+ const [m,p,o,l,a,d,ops]=await Promise.all([api('admin/metrics'),api('admin/players'),api('admin/orders'),api('admin/leagues'),api('admin/audit'),api('admin/deletions'),api('admin/operations')]);
+ $('ops').textContent=ops.audience.players+' wachezaji katika mechi zilizokamilika • '+ops.audience.repeatPlayers+' wamecheza zaidi ya mara moja. '+ops.games.map(g=>g.mode+' '+g.games).join(' • ');
+ $('delays').textContent=ops.delayed+' maombi ya malipo yanasubiri kwa dakika 15 au zaidi.';
+ $('tickets').replaceChildren();
+ for(const t of ops.tickets){
+  const tr=document.createElement('tr');
+  for(const value of [t.id.slice(0,8),t.name,t.topic,t.order_id||'—',t.payment||'—']){
+   const cell=document.createElement('td');cell.textContent=value;tr.append(cell)
+  }
+  const action=document.createElement('td');
+  if(t.status==='closed')action.textContent='Imefungwa';
+  else{
+   const b=document.createElement('button');b.textContent=t.status==='open'?'Anza ukaguzi':'Funga ombi';
+   b.onclick=async()=>{
+    b.disabled=true;
+    try{await api('admin/support',{id:t.id,status:t.status==='open'?'review':'closed'});await dashboard()}
+    catch(err){status(err.message)}finally{b.disabled=false}
+   };action.append(b)
+  }
+  tr.append(action);$('tickets').append(tr)
+ }
  $('auth').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
  $('paymentHealth').textContent=(o.enabled?'Maombi ya malipo yamewashwa.':'Maombi ya malipo yamezimwa.')+' Yanayosubiri uthibitisho • '+o.unresolved;
  const labels={users:'Akaunti',rooms:'Vyumba',live:'Wanaocheza sasa',completed:'Mechi kamili',coins:'AC Coins',orders:'Maagizo'};
