@@ -5,7 +5,7 @@ const slope=z=>22/69*Math.cos(z/69)-11/39*Math.sin(z/39)+37/151*Math.cos(z/151);
 const limit=(v,a,b)=>Math.min(b,Math.max(a,v));
 const gates=[170,350,530,720,895,1080,1230];
 function newCar(i){
- return {x:[-2.3,2.3,-2.3,2.3][i],z:[0,5,10,15][i],speed:0,yaw:Math.atan(slope(0)),steer:0,energy:0,boost:0,gate:0,hits:0,off:false,done:0,index:i,roll:0};
+ return {x:[-2.3,2.3,-2.3,2.3][i],z:[0,5,10,15][i],speed:0,yaw:Math.atan(slope(0)),steer:0,energy:0,boost:0,gate:0,hits:0,off:false,done:0,index:i,roll:0,slip:0,pitch:0,travel:0,slideMetres:0};
 }
 function drive(p,input,dt,time,targets){
  if(p.done)return;
@@ -16,17 +16,28 @@ function drive(p,input,dt,time,targets){
  p.off=Math.abs(p.x)>6.7;
  const resistance=.46+.0036*p.speed*p.speed+(p.off?6:0);
  const thrust=gas*(8.8-0.091*p.speed+(p.boost>0?6.4:0));
+ const oldSpeed=p.speed;
  p.speed=limit(p.speed+dt*(thrust-resistance-15*brake),0,52);
  const grip=p.off?5:11;
  const turn=limit(p.speed*Math.tan(.36*p.steer/(1+.045*p.speed))/2.48,-grip/Math.max(1,p.speed),grip/Math.max(1,p.speed));
- p.roll=turn*p.speed/grip;
+ // Short brake taps under lateral load break rear traction. Steering back
+ // across the direction of slip restores grip sooner than simply coasting.
+ const lateral=turn*p.speed/grip;
+ const breakaway=!p.index&&!p.off&&brake>.8&&Math.abs(p.steer)>.38&&p.speed>13;
+ const targetSlip=breakaway?.29*lateral*limit((p.speed-13)/9,0,1):0;
+ const recovery=p.slip*p.steer<-.02||p.off||p.speed<8?12:4;
+ p.slip+=(targetSlip-p.slip)*(1-Math.exp(-(breakaway?10:recovery)*dt));
+ p.roll+=(lateral-p.roll)*(1-Math.exp(-9*dt));
+ p.pitch+=(limit((p.speed-oldSpeed)/dt,-16,10)*.0016-p.pitch)*(1-Math.exp(-8*dt));
+ p.travel+=p.speed*dt;
+ if(Math.abs(p.slip)>.075)p.slideMetres+=p.speed*dt;
  const heading=Math.atan(slope(p.z));
- p.yaw=limit(heading+limit(p.yaw+turn*dt-heading,-1.18,1.18),-1.36,1.36);
+ p.yaw=limit(heading+limit(p.yaw+(turn+.52*p.slip)*dt-heading,-1.18,1.18),-1.36,1.36);
  const vx=Math.sin(p.yaw)*p.speed,vz=Math.cos(p.yaw)*p.speed;
  const prior=p.z;
  p.z+=vz*dt;
  p.x+=vx*dt-(centre(p.z)-centre(prior));
- if(Math.abs(p.x)>8.45){p.x=Math.sign(p.x)*8.4;p.yaw=Math.atan(slope(p.z))-.14*Math.sign(p.x);p.speed*=.68}
+ if(Math.abs(p.x)>8.45){p.x=Math.sign(p.x)*8.4;p.yaw=Math.atan(slope(p.z))-.14*Math.sign(p.x);p.slip=0;p.speed*=.68}
  if(p.z>=gates[p.gate]){
   const ok=Math.abs(p.x-4.8*targets[p.gate])<2.36;
   if(ok){p.energy=Math.min(4,p.energy+1);p.hits++}

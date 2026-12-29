@@ -41,3 +41,17 @@ assert.ok(wheelCurve(.5)>.25&&wheelCurve(.5)<.45);
 assert.equal(corner(finish,45),null);
 assert.ok(gates.some(z=>corner(z,46)?.slow));
 assert.ok(gates.every(z=>!corner(z,10)?.slow));
+for(const sign of [-1,1]){
+ const c=newCar(0);c.speed=29;c.x=0;
+ for(let i=0;i<26;i++)drive(c,{steer:sign,gas:0,brake:1},step,i*step,targets);
+ assert.ok(sign*c.slip>.2&&c.slideMetres>3);
+ const coast={...c};
+ for(let i=0;i<55;i++){
+  drive(c,{steer:-sign,gas:0,brake:0},step,i*step,targets);
+  drive(coast,input,step,i*step,targets);
+ }
+ assert.ok(Math.abs(c.slip)<.012&&Math.abs(c.slip)<Math.abs(coast.slip)&&Math.abs(c.x)<6.7);
+ const slow=newCar(0);slow.speed=12;
+ for(let i=0;i<30;i++)drive(slow,{steer:sign,gas:0,brake:1},step,i*step,targets);
+ assert.equal(slow.slideMetres,0);
+}

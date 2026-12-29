@@ -174,7 +174,7 @@ namespace AkiliArena {
                 a.speed=Mathf.Lerp(a.speed,distance/Mathf.Max(dt,.001f),1-Mathf.Exp(-13*dt));
                 if(mode=="racing"){
                     var p=a.pose;
-                    if(Manual(state))tr.rotation=Quaternion.Euler(0,p.heading*Mathf.Rad2Deg,-3*p.steering);
+                    if(Manual(state))tr.rotation=Quaternion.Euler(-p.bodyPitch*Mathf.Rad2Deg,(p.heading+p.slideAngle)*Mathf.Rad2Deg,2.1f*p.bodyLean);
                     a.cycle=(a.cycle+distance/.35f*Mathf.Rad2Deg)%360;
                     foreach(var w in a.limbs)w.localRotation=Quaternion.Euler(0,w.localPosition.z>0?p.steering*21:0,0)*Quaternion.Euler(a.cycle,0,0);
                 }else Pose(a,dt,distance);
@@ -183,7 +183,7 @@ namespace AkiliArena {
             var player=self.root.transform.position;
             if(Manual(state)){
                 var p=self.pose;
-                float yaw=Mathf.LerpAngle(CoastDrive.Direction(p.progress)*Mathf.Rad2Deg,p.heading*Mathf.Rad2Deg,.52f);
+                float yaw=Mathf.LerpAngle(CoastDrive.Direction(p.progress+.45f*p.velocity)*Mathf.Rad2Deg,p.heading*Mathf.Rad2Deg,.52f);
                 var direction=Quaternion.Euler(0,yaw,0)*Vector3.forward;
                 cam.transform.position=player-direction*(6.3f+.025f*p.velocity)+Vector3.up*(2.24f+.013f*p.velocity);
                 cam.transform.rotation=Quaternion.Euler(6.4f,yaw,0);

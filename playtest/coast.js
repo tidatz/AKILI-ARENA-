@@ -10,13 +10,14 @@ gl.attachShader(program,shader(gl.VERTEX_SHADER,`
 attribute vec3 pos,normal,albedo;
 attribute float kind;
 uniform vec3 eye,base;
-uniform float yaw,tilt,zoom,aspect,angle,roll;
+uniform float yaw,tilt,zoom,aspect,angle,roll,pitch;
 varying vec3 tint,N,world,local;
 varying float tag;
 void main(){
  vec3 p=pos;local=p;
  mat3 rot=mat3(cos(angle),-sin(angle),0.,sin(angle),cos(angle),0.,0.,0.,1.);
- p.z+=p.x*roll;
+ if(kind<5.5 && !(abs(p.x)>.65 && abs(abs(p.y)-1.08)<.36 && p.z<.71))
+  p.z+=p.x*roll+p.y*pitch;
  world=base+rot*p;
  vec3 v=world-eye;
  float x=cos(yaw)*v.x-sin(yaw)*v.y;
@@ -64,7 +65,11 @@ void main(){
   if(abs(tag-5.)<.4)col=vec3(1.,.93,.73);
  }else if(tag<7.5){
   float grain=hash(floor(world.xy*55.))-.5;
-  col+=grain*.085+hash(floor(world.xy*3.))*.024;
+  float lateral=world.x-22.*sin(world.y/69.)-11.*cos(world.y/39.)-37.*sin(world.y/151.);
+  float track=abs(abs(mod(lateral+2.4,4.8)-2.4)-.85);
+  col-=.038*(1.-smoothstep(.08,.52,track));
+  col+=grain*.072*(1.-smoothstep(8.,54.,d))+hash(floor(world.xy*3.))*.024;
+  col*=1.-.15*smoothstep(6.2,7.45,abs(lateral));
   col+=vec3(.24,.145,.10)*pow(max(0.,dot(-V,normalize(vec3(-.6,.8,-.13)))),28.);
  }else if(tag<8.5){
   float wave=sin(world.y*3.1+sin(world.x*1.5+seconds)*.9+seconds+hash(floor(world.xy*4.))*2.);
@@ -77,16 +82,16 @@ void main(){
 gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
 const uniforms={};
-for(const name of ['eye','base','yaw','tilt','zoom','aspect','angle','roll','paint','stop','seconds'])uniforms[name]=gl.getUniformLocation(program,name);
+for(const name of ['eye','base','yaw','tilt','zoom','aspect','angle','roll','pitch','paint','stop','seconds'])uniforms[name]=gl.getUniformLocation(program,name);
 const val=(n,v)=>gl.uniform1f(uniforms[n],v),vec=(n,v)=>gl.uniform3fv(uniforms[n],v);
 const attributes=['pos','normal','albedo','kind'].map(k=>gl.getAttribLocation(program,k));
 function buffer(values){
  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),gl.STATIC_DRAW);return {b,count:values.length/10};
 }
-function render(model,at=[0,0,0],a=0,r=0){
+function render(model,at=[0,0,0],a=0,r=0,pitch=0){
  gl.bindBuffer(gl.ARRAY_BUFFER,model.b);
  attributes.forEach((l,i)=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,i===3?1:3,gl.FLOAT,false,40,i*12)});
- vec('base',at);val('angle',a);val('roll',r);gl.drawArrays(gl.TRIANGLES,0,model.count);
+ vec('base',at);val('angle',a);val('roll',r);val('pitch',pitch);gl.drawArrays(gl.TRIANGLES,0,model.count);
 }
 function importCar(){
  const bytes=Uint8Array.from(atob(document.getElementById('geometry').textContent.trim()),c=>c.charCodeAt(0)),v=new DataView(bytes.buffer),data=[];
@@ -180,24 +185,60 @@ for(let i=-1;i<=1;i++){
  for(let k=0;k<3;k++)pole(x+(k-1)*.38,-.08,3.98,.125,k<=i+1?.68:0,white);
 }
 const arch=buffer(scene);
+// Ring of paired skid strips. Only upload after a new segment forms.
+const marks=buffer([]),trail=new Float32Array(96*12*10);
+let markCursor=0,lastAxle=null,marksDirty=false;
+function resetTyres(){
+ marks.count=markCursor=0;lastAxle=null;marksDirty=false;
+}
+function traceTyres(p){
+ if(p.off||Math.abs(p.slip)<.075){lastAxle=null;return}
+ if(lastAxle&&p.travel-lastAxle.travel<.35)return;
+ const yaw=p.yaw+p.slip,c=Math.cos(yaw),s=Math.sin(yaw);
+ const axle={travel:p.travel,x:centre(p.z)+p.x-1.08*s,z:p.z-1.08*c,c,s};
+ if(lastAxle){
+  let offset=markCursor*120;
+  function point(a,x){
+   trail.set([a.x+x*a.c,a.z-x*a.s,.028,0,0,1,.115,.118,.14,9],offset);
+   offset+=10;
+  }
+  for(const x of [-.83,.83]){
+   const l=x-.095,r=x+.095;
+   point(lastAxle,l);point(lastAxle,r);point(axle,r);
+   point(lastAxle,l);point(axle,r);point(axle,l);
+  }
+  markCursor=(markCursor+1)%96;
+  marks.count=Math.min(96*12,marks.count+12);marksDirty=true;
+ }
+ lastAxle=axle;
+}
 const paints=[[.01,.65,.57],[.9,.12,.055],[.25,.23,.85],[.98,.62,.06]];
-let look=0;
+let look=0,lastCameraTime=-1,wide=false;
 function draw(cars,time,braking){
  const p=cars[0],x=centre(p.z)+p.x;
- const yaw=Math.atan(slope(p.z))*.48+p.yaw*.52;
- const height=2.24+p.speed*.013,range=6.3+p.speed*.025;
+ const lead=Math.atan(slope(p.z+.45*p.speed))*.48+p.yaw*.52;
+ const elapsed=time-lastCameraTime;
+ look=lastCameraTime<0||elapsed<0?lead:look+(lead-look)*(1-Math.exp(-9*elapsed));
+ lastCameraTime=time;
+ const yaw=look;
+ const height=2.24+p.speed*.013+(wide?1.45:0),range=6.3+p.speed*.025+(wide?2.1:0);
  const eye=[x-Math.sin(yaw)*range,p.z-Math.cos(yaw)*range,height];
  gl.viewport(0,0,surface.width,surface.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- vec('eye',eye);val('yaw',yaw);val('tilt',.112);val('aspect',surface.width/surface.height);
+ vec('eye',eye);val('yaw',yaw);val('tilt',wide?.195:.112);val('aspect',surface.width/surface.height);
  val('zoom',1.70-.004*p.speed-(p.boost>0?.12:0));val('seconds',time);
  for(const s of sectors)if(s.start>p.z-90&&s.start<p.z+320)render(s.mesh);
+ if(marksDirty){
+  gl.bindBuffer(gl.ARRAY_BUFFER,marks.b);
+  gl.bufferData(gl.ARRAY_BUFFER,trail,gl.DYNAMIC_DRAW);marksDirty=false;
+ }
+ if(marks.count)render(marks);
  for(const z of gates)if(z>p.z-3&&z<p.z+220)render(arch,[centre(z),z,0]);
  if(p.z>finish-290)render(line,[centre(finish),0,0]);
  for(const q of cars){
   if(q.z<p.z-7||q.z>p.z+150||q.done&&q!==p)continue;
   let at=[centre(q.z)+q.x,q.z,.02];
   vec('paint',paints[q.index]);val('stop',q===p?braking:0);
-  render(shadow,at,q.yaw);render(vehicle,at,q.yaw,.044*q.roll)
+  render(shadow,at,q.yaw+q.slip);render(vehicle,at,q.yaw+q.slip,.036*q.roll,q.pitch)
  }
  document.querySelector('#haze').style.backgroundPosition=(50-yaw*40)+'% center';
 }

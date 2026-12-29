@@ -35,3 +35,9 @@ Modeli ya gari inatokana na ArenaCarShell.fbx ya mradi. Mazingira ni ya kutengen
 Saa na wapinzani huanza unapokanyaga mafuta. Usukani unaruhusu kidole kucheza kidogo karibu na katikati. Mshale huonyesha kona inayofuata. BREKI ni ushauri tu, dereva ndiye anayefunga breki. Mpangilio wa malango unabaki uleule ili kulinganisha muda wa kila jaribio. Alama hasi kwenye lango inaonyesha umetangulia muda wa rekodi yako. Rekodi huhifadhiwa kwenye kivinjari inapowezekana. Ukizuiwa kuhifadhi bado unaweza kulinganisha muda hadi ufunge ukurasa.
 
 Baada ya kujenga HTML endesha `node playtest/session.cjs` kupima saa, kugusa skrini, kusitisha na kuhifadhi rekodi kwa kuiga kivinjari. Hiki si kipimo cha simu halisi. Katika Unity Practice mabadiliko ya toleo hili yanahusu unyeti wa usukani pekee.
+
+## Pwani 3
+
+Kwenye simu, shikilia mafuta na telezesha kidole hicho kushoto kufunga breki. Kirudishe kulia ili uendelee kuongeza kasi. Unapogeuka kwa zaidi ya km/h 50, breki fupi inaweza kufanya gari liteleze. Rekebisha usukani kidogo upande wa pili, kisha unyooshe. Gusa ikoni ya kamera kubadili kati ya mwonekano wa karibu na mpana. Mita za drift ni umbali uliosafiri wakati wa kuteleza. Toleo hili lina rekodi tofauti kwa sababu fizikia imebadilika.
+
+Msimbo wa Unity Practice unajumuisha mtelezo wa gari, kuinama na mwelekeo wa kamera. Alama za matairi, kubadili kamera na kuteleza kati ya pedali kwa kidole ni za jaribio la HTML pekee. Mchezo unatumia makadirio ya mwendo wa gari kwa ajili ya burudani. Hakuna mfumo wa suspension kwa kila gurudumu.

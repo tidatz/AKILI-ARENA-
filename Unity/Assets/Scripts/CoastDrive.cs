@@ -35,18 +35,26 @@ namespace AkiliArena {
             float b=Mathf.Clamp01(input.brake),gas=b>0?0:Mathf.Clamp01(input.gas);
             p.steering=Mathf.Lerp(p.steering,Mathf.Clamp(input.steer,-1,1),1-Mathf.Exp(-12*dt));
             bool off=Mathf.Abs(p.offset)>6.7f;
-            float v=p.velocity;
+            float v=p.velocity,initialSpeed=v;
             float drive=gas*(8.8f-.091f*v+(p.boost?6.4f:0));
             v=Mathf.Clamp(v+dt*(drive-.46f-.0036f*v*v-(off?6:0)-15*b),0,52);
             float grip=off?5:11,cap=grip/Mathf.Max(1,v);
             float yaw=Mathf.Clamp(v*Mathf.Tan(.36f*p.steering/(1+.045f*v))/2.48f,-cap,cap);
+            float lateral=yaw*v/grip;
+            bool sliding=index==0&&!off&&b>.8f&&Mathf.Abs(p.steering)>.38f&&v>13;
+            float target=sliding ? .29f*lateral*Mathf.Clamp01((v-13)/9) : 0;
+            float recovery=p.slideAngle*p.steering<-.02f||off||v<8 ? 12 : 4;
+            p.slideAngle=Mathf.Lerp(p.slideAngle,target,1-Mathf.Exp(-(sliding?10:recovery)*dt));
+            p.bodyLean=Mathf.Lerp(p.bodyLean,lateral,1-Mathf.Exp(-9*dt));
+            p.bodyPitch=Mathf.Lerp(p.bodyPitch,Mathf.Clamp((v-initialSpeed)/Mathf.Max(dt,.0001f),-16,10)*.0016f,1-Mathf.Exp(-8*dt));
+            yaw+=.52f*p.slideAngle;
             float z=p.progress,heading=Direction(z);
             p.heading=Mathf.Clamp(heading+Mathf.Clamp(p.heading+yaw*dt-heading,-1.18f,1.18f),-1.36f,1.36f);
             p.progress=Mathf.Min(Length,z+v*Mathf.Cos(p.heading)*dt);
             p.offset+=v*Mathf.Sin(p.heading)*dt-(X(p.progress)-X(z));
             if(Mathf.Abs(p.offset)>8.45f){
                 float side=Mathf.Sign(p.offset);
-                p.offset=side*8.4f;p.heading=Direction(p.progress)-.14f*side;v*=.68f;
+                p.offset=side*8.4f;p.heading=Direction(p.progress)-.14f*side;p.slideAngle=0;v*=.68f;
             }
             p.velocity=v;
             if(p.checkpoint<Gates.Length&&p.progress>=Gates[p.checkpoint]){

@@ -22,6 +22,8 @@ small{font-style:normal;font-size:2.5vh;letter-spacing:.18em;font-weight:700;col
 #bend:empty,#split:empty{display:none}
 #progress{height:.9vh;background:#ffffff40;width:21vw;border-radius:1vh;overflow:hidden;margin-top:1.5vh}
 #distance{background:#5fffe2;width:0;height:100%}
+#camera{position:absolute;right:calc(5vw + 11vh);height:10vh;width:10vh}
+#camera.on{color:#021518;background:#56ffda}
 #pause{height:10vh;width:10vh}
 #controls button{position:absolute;border:1px solid #ffffff85;box-shadow:inset 0 0 2vh #b5dfff33}
 #wheel{bottom:5vh;left:5vw;width:34vh;height:34vh;background:#06162775}
@@ -45,7 +47,7 @@ nav button{border-radius:2.8vh;padding:3vh 4vh;background:#1b3547}
 <div id="haze"></div><canvas id="scene"></canvas>
 <section id="hud" hidden>
 <header><div><div id="stats"></div><div id="progress"><div id="distance"></div></div></div>
-<div id="target"></div><button id="pause" aria-label="Pumzika"><svg viewBox="0 0 64 64"><path stroke-width="8" d="M23 16V48M41 16V48"/></svg></button></header>
+<div id="target"></div><button id="camera" aria-label="Badili kamera" aria-pressed="false"><svg viewBox="0 0 64 64"><path d="M7 19H19L24 12H40L45 19H57V52H7Z"/><circle cx="32" cy="34" r="12"/></svg></button><button id="pause" aria-label="Pumzika"><svg viewBox="0 0 64 64"><path stroke-width="8" d="M23 16V48M41 16V48"/></svg></button></header>
 <div id="bend"></div><div id="split"></div><div id="notice"></div><div id="speed"></div>
 <div id="controls">
 <button id="wheel" aria-label="Usukani"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><path d="M6 43L41 49L46 94M94 43L59 49L54 94M50 6V14" /><circle cx="50" cy="52" r="9"/><path stroke="#51ffda" d="M45 6H55"/></svg></button>
@@ -84,7 +86,12 @@ function engine(p){
 }
 let cars,targets,time=0,acc=0,phase='ready',prev=0;
 function resize(){const k=Math.min(1.6,devicePixelRatio,1680/innerWidth);surface.width=innerWidth*k;surface.height=innerHeight*k;if(cars)draw(cars,time,0)}
-const recordKey='aa.pwani.v2';
+el('camera').onclick=()=>{
+ wide=!wide;
+ el('camera').classList.toggle('on',wide);
+ el('camera').setAttribute('aria-pressed',String(wide));
+};
+const recordKey='aa.pwani.v3';
 let best=null,splits=[],offTime=0,topSpeed=0,launch=false;
 try{
  const r=JSON.parse(localStorage.getItem(recordKey));
@@ -99,18 +106,18 @@ function report(p){
  const tip=offTime>2?'Punguza kasi kabla ya kona.':p.hits<4?'Chagua mstari wa lango mapema.':p.energy>=2?'Tumia radi kwenye sehemu iliyonyooka.':'Jaribu kuboresha muda wako.';
  return p.done.toFixed(2)+' s   •   Malango '+p.hits+'/7   •   '+Math.round(topSpeed*3.6)+' km/h'+
   '\n'+(improved&&previous?'Umevunja rekodi kwa '+(previous-p.done).toFixed(2)+' s':'Rekodi yako  '+best[7].toFixed(2)+' s')+
-  '\nNje ya barabara  '+offTime.toFixed(1)+' s\n\n'+tip;
+  '\nNje ya barabara  '+offTime.toFixed(1)+' s   •   Drift '+Math.round(p.slideMetres)+' m\n\n'+tip;
 }
 function reset(){
  splits=[];offTime=0;topSpeed=0;launch=false;
  el('split').innerHTML='';el('split').dataset.text='';
- cars=[0,1,2,3].map(newCar);targets=[0,-1,1,0,1,0,-1];time=0;acc=0;clear();resize();
+ cars=[0,1,2,3].map(newCar);targets=[0,-1,1,0,1,0,-1];time=0;acc=0;resetTyres();clear();resize();
 }
 const releasePads=[];
 function clear(){
  for(const release of releasePads)release();
  Object.assign(input,{gas:0,steer:0,brake:0,turbo:false});
- document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));
+ document.querySelectorAll('#controls .on').forEach(e=>e.classList.remove('on'));
  el('wheel').style.transform='';
 }
 function start(){ignition();if(phase==='done')reset();phase='race';el('hud').hidden=false;el('overlay').hidden=true;prev=performance.now()}
@@ -119,28 +126,47 @@ function show(done){
  phase=done?'done':'pause';if(motor)motor.ctx.suspend();clear();el('hud').hidden=true;el('overlay').hidden=false;
  const p=cars[0];
  el('title').innerText=done?'NAFASI '+position()+'/4':'PUMZIKO';
- el('note').innerText=done?report(p):'Usukani upande wa kushoto. Shikilia pedali ndefu kuongeza kasi, fupi kufunga breki. Pita malango mawili sahihi kisha gusa radi.';
+ el('note').innerText=done?report(p):'Drift • ukiwa zaidi ya 50 km/h, geuza usukani na telezesha kidole kutoka mafuta kwenda kushoto hadi breki. Kirudishe kulia ili kuongeza kasi tena. Gusa kamera kubadili mwonekano.';
  el('reset').hidden=done;el('reset').style.display=done?'none':'grid';el('start').textContent=done?'Rudia':'Endelea';
 }
 function position(){return 1+cars.slice(1).filter(q=>q.done&&(!cars[0].done||q.done<cars[0].done)||q.z>cars[0].z).length}
 el('reset').style.display='none';el('start').onclick=start;el('reset').onclick=()=>{reset();start()};el('pause').onclick=()=>show(false);
+let pedalSlide=false,brakeHeld=false;
+function pedals(){
+ input.brake=Number(brakeHeld||pedalSlide);
+ el('brake').classList.toggle('on',!!input.brake);
+ el('gas').classList.toggle('on',!!input.gas&&!input.brake);
+}
+releasePads.push(()=>{pedalSlide=brakeHeld=false});
 for(const key of ['wheel','gas','brake','boost']){
  const b=el(key);let id=null,origin=0;
  releasePads.push(()=>{const old=id;id=null;if(old!==null&&b.hasPointerCapture(old))b.releasePointerCapture(old)});
  function move(e){
-  if(key!=='wheel'||e.pointerId!==id||phase!=='race')return;
+  if(e.pointerId!==id||phase!=='race')return;
+  if(key==='gas'){
+   pedalSlide=origin-e.clientX>b.offsetWidth*(pedalSlide?.38:.68);
+   pedals();return;
+  }
+  if(key!=='wheel')return;
   const s=wheelCurve((e.clientX-origin)/(b.offsetWidth*.39));
   input.steer=s;el('wheel').style.transform='rotate('+s*105+'deg)';
  }
  b.onpointerdown=e=>{
   if(id!==null||phase!=='race')return;
   id=e.pointerId;origin=e.clientX;b.setPointerCapture(id);b.classList.add('on');
-  if(key==='boost')input.turbo=true;else if(key!=='wheel')input[key]=1;
+  if(key==='boost')input.turbo=true;
+  if(key==='gas'||key==='brake'){
+   if(key==='brake')brakeHeld=true;else input.gas=1;
+   pedals();
+  }
  };
  b.onpointermove=move;
  b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{
   if(e.pointerId!==id)return;
-  id=null;b.classList.remove('on');if(key==='wheel'){input.steer=0;b.style.transform=''}else if(key!=='boost')input[key]=0;
+  id=null;b.classList.remove('on');if(key==='wheel'){input.steer=0;b.style.transform=''}else if(key!=='boost'){
+   if(key==='gas'){input.gas=0;pedalSlide=false}else brakeHeld=false;
+   pedals();
+  }
  }
 }
 onblur=()=>show(false);document.onvisibilitychange=()=>{if(document.hidden)show(false)};
@@ -164,6 +190,7 @@ function frame(now){
   time+=step;
   for(const c of cars)drive(c,c.index?opponent(c,targets,time):input,step,time,targets);
   contacts(cars);
+  traceTyres(p);
   if(p.off)offTime+=step;
   topSpeed=Math.max(topSpeed,p.speed);
   if(p.gate>splits.length)splits.push(time);
@@ -180,7 +207,7 @@ function frame(now){
  label('speed',Math.round(p.speed*3.6)+' <small>KM/H</small>');
  const remain=gates[p.gate]-p.z,goal=targets[p.gate]+2;
  label('target',p.gate<7?'LANGO　<span style="color:'+['#46eee8','#ffd349','#ff6698'][goal-1]+'">'+['I','II','III'][goal-1]+'</span>　'+Math.ceil(remain)+' m':'MWISHO　'+Math.ceil(finish-p.z)+' m');
- label('notice',time-p.stamp<1.1?(p.last>0?'SAHIHI  +1':'UMEKOSA'):p.off?'RUDI BARABARANI':p.boost>0?'KASI +':p.speed<.3?'Shikilia pedali ndefu →':p.energy>=2?'⚡ TAYARI':p.energy===1?'⚡ 1 / 2':'');
+ label('notice',Math.abs(p.slip)>.075?'DRIFT  '+Math.round(p.slideMetres)+' m':time-p.stamp<1.1?(p.last>0?'SAHIHI  +1':'UMEKOSA'):p.off?'RUDI BARABARANI':p.boost>0?'KASI +':p.speed<.3?'Shikilia pedali ndefu →':p.energy>=2?'⚡ TAYARI':p.energy===1?'⚡ 1 / 2':'');
  el('boost').disabled=p.energy<2;
  if(p.done)show(true)
 }
