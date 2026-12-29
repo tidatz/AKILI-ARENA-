@@ -1,4 +1,4 @@
-# AKILI ARENA — traceability: audit 45 items, waves 1–6
+# AKILI ARENA — traceability: audit 45 items, waves 1–7
 QA #7 parent f1a1b45e041d2b1003d44589a6d544bdabaf528c. RC5 source candidate, not released.
 Statuses: **LOCAL** = scoped fix covered by local automated regression only; **CANDIDATE** = source change, full verification pending; **OPEN** = unresolved; **GATE** = external/device/owner verification required. None means production acceptance.
 All 45 outstanding items from the owner's December 29 audit are tracked. Preserve no real cash-out, no music, no paid spend without consent, no merge or release without approval. Payment and arcade-v2 features stay off by default.
@@ -25,7 +25,7 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 18 | Anti-cheat/collusion | CANDIDATE: reject forged movement, old sequence, stale controls, one server wallet; full anti-bot/collusion review remains open. |
 | 19 | Boxing fairness | LOCAL: no score => no ranked reward or points; actual scored defense remains eligible. Two tests. No production change. |
 | 20 | Matchmaking and private rooms | OPEN. |
-| 21 | Queue expiry feedback | CANDIDATE: existing 20-second idle expiry, closed league and admission-failure reason provided only to affected player; countdown resets below minimum; 3 synthetic HTTP regressions and native bilingual notice. Actual Android network interruption remains unverified. |
+| 21 | Queue expiry feedback | CANDIDATE: existing 20-second idle expiry, closed league and admission-failure reason provided only to affected player; countdown resets below minimum; 3 synthetic HTTP regressions and native bilingual notice. Active inactivity regression also checks HTTP 409 after expiry and exactly two entry charges. Actual Android network interruption remains unverified. |
 | 22 | Resume/restart/multiserver | CANDIDATE: reconnect within idle window retains same queue; after expiry rejoin without previous countdown or fee. Native fallback for vanished queue and 25-second active-forfeit boundary enforced before refresh; restart notices/refund cross-instance architecture still open. |
 | 23 | Economy balancing | GATE: approved economy rules/caps & anti-farming simulation; no change to prizes/fees this wave other than score eligibility. |
 | 24 | Daily reset clarity | LOCAL for API UTC reset metadata, tested rollover; native shows local next reset when claimed, compile/device pending. |
@@ -43,12 +43,12 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 36 | Provider verification | GATE: no actual payments; disabled local fixture. |
 | 37 | Native store billing | GATE: separate authorized merchant and platform access, no cash-out. |
 | 38 | Operations dashboard | CANDIDATE: distinguish deletion states, league duplication guard, audit; integrated main helpdesk/operations retained, all six admin lists paginated with local API/view tests. Broader alert/on-call/runtime operations open. |
-| 39 | Backup/restore & monitoring | GATE: integrated main verified recovery rotation and isolated restore tests pass; production backup/restore and actual monitoring unverified. |
+| 39 | Backup/restore & monitoring | GATE: integrated RC6 main verified recovery rotation and isolated restore tests pass; independent RC7 main advanced with aggregate operational counters, not integrated or production-verified. Actual production backup/restore and monitoring unverified. |
 | 40 | Live signed-in/physical/capacity tests | GATE: production not modified; local test suite and 4-client local HTTP race only. |
 | 41 | Release/QA signing | GATE: QA7 preserved; approved free QA8 succeeded for prior revision 8bc1331; APK archive integrity and hash verified, no physical play test. Waves 3–5 not included; integrated Unity compile/signing/upgrade test pending. |
 | 42 | Versioning | CANDIDATE: RC5 version/build code10 in source; signing/upgrade compatibility untested. |
 | 43 | Android/iOS store acceptance | GATE: device, publishing eligibility, current app policies/signing; no store actions. |
-| 44 | Automated release/test gates | CANDIDATE: five added backend regression cases plus four arcade cases; browser acceptance harness written but cannot execute without installed Chromium. CI/physical gates remain. |
+| 44 | Automated release/test gates | CANDIDATE: repeatable offline pinned-commit evidence gate (synthetic HTTP tests, model compiler, static C# syntax, full four-client race, optional APK integrity) with sanitized subprocess environment. Browser harness still unexecuted (no installed Chromium); Unity compile, signing, physical, CI and production gates remain. |
 | 45 | Player-facing funnel | CANDIDATE: clear first-launch free offline primary CTA, truthful online feature flag (disabled racing offers practice instead of promising paid match), sign-in/recovery/help links and same-account reminder. Local HTTP/DOM controller checks; actual Android/browser and full launch analytics unverified. |
 
 Backend: run `cd backend && npm test`, 40/40 passed against the fetched exact tree. Four-client real-duration local race: `node backend/qa/arcade-four-clients.mjs` passed, all 4 reached 840 m with 9/9 gates, virtual rewards 30/15/5/0 and 4 ledger entry fees; 408 accepted inputs; wallet/ledger balanced. Not a production/device test. Browser QA: `node backend/qa/account-browser.mjs` with installed Playwright Chromium; no real provider; launch failed because browser binary absent, permitted official Playwright download received 403. Do not interpret harness creation as successful execution. Unity native source changes are not compiled or rendered in this environment. Previous QA #7 success does not apply to RC5. No merge, deployment, live signup, payment, data change, migration, paid upgrade or build performed. Wave 2: see [ATHLETE-REALISM-PASS.md](ATHLETE-REALISM-PASS.md) for pinned CC0 source, competitor benchmark, 53-bone imported FBX proof and 12 Unity C# syntax parses (not compilation). Backend rerun 40/40. User will test actual APK on phone; no phone result yet.
@@ -60,3 +60,5 @@ Wave 4: see [INTEGRATION-PASS.md](INTEGRATION-PASS.md). Isolated integration pre
 Wave 5: see [SPORT-FEEDBACK-PASS.md](SPORT-FEEDBACK-PASS.md). 59/59 Node regressions and 76/76 executable portable C# checks; 16 C# syntax parses. No new Unity build or actual Android test.
 
 Wave 6: see [PLAYER-ACCESS-PASS.md](PLAYER-ACCESS-PASS.md). 62/62 local Node regressions, 88/88 portable C# checks, 17 source syntax parses. No new Unity compile or production deployment.
+
+Wave 7: [LOCAL-RELEASE-GATE.md](LOCAL-RELEASE-GATE.md) records the repeatable gate and separate RC7 main reconciliation hold. No hosted CI or new build triggered by wave 7.

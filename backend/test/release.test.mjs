@@ -325,3 +325,52 @@ test('Authenticated state reports actual arcade flag without opening a match or 
   }finally{await a.close()}
  }
 });
+
+test('A player reconnecting after active inactivity cannot revive expired combat or spend entry twice',async()=>{
+ let now=Date.now();
+ const a=await setup({clock:()=>now,registrationMode:'open',mailer:{enabled:false},payments:{enabled:false}});try{
+  const p=await a.call('register',{name:'Expired Fighter',email:'expired-fighter@example.invalid',password});
+  const q=await a.call('register',{name:'Active Fighter',email:'active-fighter@example.invalid',password});
+  await a.call('join',{mode:'boxing'},p.data.token);const joined=await a.call('join',{mode:'boxing'},q.data.token);
+  await sleep(180);now+=5001;await sleep(180);
+  const state=(await a.call('state',undefined,q.data.token)).data;
+  assert.equal(state.room.status,'active');assert.equal(state.user.coins,90);
+  const hit=await a.call('input',{action:'attack',roomId:joined.data.room.id,requestId:randomUUID()},q.data.token);
+  assert.equal(hit.data.accepted,true);
+  now+=25001;
+  // Keep the opponent's synthetic heartbeat fresh without sending another combat action.
+  a.app.rooms.get(joined.data.room.id).players.get(q.data.user.id).lastSeen=now;
+  const late=await a.call('input',{action:'attack',roomId:joined.data.room.id,requestId:randomUUID()},p.data.token);
+  assert.equal(late.status,409);await sleep(180);
+  const after=(await a.call('state',undefined,q.data.token)).data;
+  assert.equal(after.room.status,'done');assert.equal(after.room.players.find(x=>x.id===p.data.user.id).forfeit,true);
+  assert.equal(after.room.players.find(x=>x.id===q.data.user.id).health,100);
+  assert.equal((await a.call('state',undefined,p.data.token)).data.user.coins,90);
+  assert.equal(after.user.coins,110);
+  assert.equal(a.app.db.prepare("SELECT COUNT(*) n FROM ledger WHERE reason='Match entry'").get().n,2);
+  assert.equal(a.app.db.prepare("SELECT COUNT(*) n FROM users u WHERE u.coins<>(SELECT COALESCE(SUM(delta),0) FROM ledger WHERE user_id=u.id)").get().n,0);
+ }finally{await a.close()}
+});
+
+test('Player and admin routes enforce roles and ownership without real payment or cross-account support leakage',async()=>{
+ let providerCalls=0;
+ const a=await setup({adminEmail,adminInvite,registrationMode:'open',mailer:{enabled:false},
+   payments:{enabled:false,deposit:async()=>{providerCalls++;throw Error('must not execute')},lookup:async()=>{providerCalls++;throw Error('must not execute')}}});try{
+  const admin=await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+  const p=await a.call('register',{name:'Owner Fixture',email:'owner-fixture@example.invalid',password});
+  const q=await a.call('register',{name:'Other Fixture',email:'other-fixture@example.invalid',password});
+  const order='AC-fictional-owned-order';
+  a.app.db.prepare('INSERT INTO orders VALUES(?,?,?,?,?,?,?,?)').run(order,p.data.user.id,1000,100,'TZS',null,'failed',Date.now());
+  const ticket=await a.call('support',{topic:'payment',orderId:order},p.data.token);assert.equal(ticket.status,201);
+  assert.equal((await a.call('support',{topic:'payment',orderId:order},q.data.token)).status,400);
+  assert.deepEqual((await a.call('support',undefined,q.data.token)).data.tickets,[]);
+  assert.equal((await a.call('payments/status?id='+order,undefined,q.data.token)).status,404);
+  assert.equal((await a.call('admin/support',{id:ticket.data.id,status:'review'},p.data.token)).status,403);
+  assert.equal((await a.call('admin/operations',undefined,q.data.token)).status,403);
+  assert.equal((await a.call('join',{mode:'boxing'},undefined,admin.cookie)).status,403);
+  assert.equal((await a.call('payments/start',{pack:'medium',phone:'255700000000',requestId:randomUUID()},q.data.token)).status,503);
+  assert.equal(providerCalls,0);assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM orders').get().n,1);
+  assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM help_tickets').get().n,1);
+  for(const x of [p,q])assert.equal((await a.call('state',undefined,x.data.token)).data.user.coins,100);
+ }finally{await a.close()}
+});
