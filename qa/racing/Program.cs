@@ -90,6 +90,27 @@ static class Program {
         var idle=new PracticeSession("sprint",0,true,323);
         for(int i=0;i<1500&&idle.view.room.status!="done";i++)idle.Advance(.05f);
         Assert(idle.view.room.status=="done"&&!idle.view.room.results.Single(x=>x.id=="local0").eligible&&idle.view.room.results.All(x=>x.reward==0),"Idle sprint has no eligibility or economic reward");
+        var feedback=new SportFeedback();
+        var fSelf=new Athlete{id="p",health=100};var fOther=new Athlete{id="q",health=100};
+        var fRoom=new Room{id="fight",mode="boxing",status="active",players=new[]{fSelf,fOther},phase="fight",round=1};
+        Assert(feedback.Observe(fRoom,fSelf,10)==SportCue.None,"First snapshot must not replay old effects");
+        fOther.health=93;Assert(feedback.Observe(fRoom,fSelf,11)==SportCue.Landed,"Confirmed landed punch produces impact effect");
+        Assert(feedback.Observe(fRoom,fSelf,11)==SportCue.None,"Duplicate snapshot silent");
+        fSelf.health=93;Assert(feedback.Observe(fRoom,fSelf,12)==SportCue.Impact,"Confirmed damage produces received-hit effect");
+        fSelf.health=100;Assert(feedback.Observe(fRoom,fSelf,11)==SportCue.None,"Stale snapshot ignored");
+        fSelf.health=93;Assert(feedback.Observe(fRoom,fSelf,13)==SportCue.None,"Stale snapshot did not replace baseline");
+        fSelf.counter=true;fSelf.score=1;Assert(feedback.Observe(fRoom,fSelf,14)==SportCue.Block,"Scored defense unlock cue");
+        fRoom.phase="rest";Assert(feedback.Observe(fRoom,fSelf,15)==SportCue.Round,"Round transition");
+        fRoom.id="sprint";fRoom.mode="sprint";fSelf.wrong=2;
+        Assert(feedback.Observe(fRoom,fSelf,1)==SportCue.None,"New room establishes baseline, not previous-room feedback");
+        fSelf.correct++;Assert(feedback.Observe(fRoom,fSelf,2)==SportCue.Step,"Correct sprint step");
+        fSelf.wrong++;Assert(feedback.Observe(fRoom,fSelf,3)==SportCue.Miss,"Wrong sprint step");
+        fSelf.boost=true;Assert(feedback.Observe(fRoom,fSelf,4)==SportCue.Boost,"Earned boost transition");
+        feedback.Reset();Assert(feedback.Observe(fRoom,fSelf,5)==SportCue.None,"Resume does not replay historical feedback");
+        foreach(SportCue cue in Enum.GetValues(typeof(SportCue))){
+            if(cue==SportCue.None)continue;var samples=SportFeedback.Samples(cue);
+            Assert(samples.Length>0&&samples.Length<=7680&&samples.All(x=>float.IsFinite(x)&&Math.Abs(x)<=.7f)&&samples[0]==0&&samples.Last()==0&&samples.Any(x=>Math.Abs(x)>.02f),"Bounded original noise clip "+cue);
+        }
         Console.WriteLine(checks+" checks passed.");
     }
 }

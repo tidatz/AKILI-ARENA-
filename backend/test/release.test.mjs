@@ -270,3 +270,44 @@ test('Admin pages are bounded, consistently ordered, readonly and protected',asy
   assert.equal(a.app.db.prepare('SELECT coins FROM users WHERE id=?').get(owner).coins,100);
  }finally{await a.close()}
 });
+
+test('Expired idle queue is explicit, private, uncharged, expires and clears on rejoin',async()=>{
+ let now=Date.now();const a=await setup({fast:true,clock:()=>now});try{
+  const p=await a.call('register',{name:'Queue Player',email:'queue@example.invalid',password});
+  const q=await a.call('register',{name:'Other Player',email:'queue-other@example.invalid',password});
+  const token=p.data.token,joined=await a.call('join',{mode:'boxing'},token),id=joined.data.room.id;
+  now+=19000;assert.equal((await a.call('state',undefined,token)).data.room.id,id);
+  now+=20001;const expired=(await a.call('state',undefined,token)).data;
+  assert.equal(expired.room,null);assert.equal(expired.queueNotice.reason,'idle');assert.equal(expired.queueNotice.roomId,id);assert.equal(expired.user.coins,100);
+  assert.equal((await a.call('state',undefined,q.data.token)).data.queueNotice,undefined);
+  assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM entries').get().n,0);
+  const rejoined=(await a.call('join',{mode:'boxing'},token)).data;assert.notEqual(rejoined.room.id,id);assert.equal(rejoined.queueNotice,undefined);
+  now+=20001;assert.equal((await a.call('state',undefined,token)).data.queueNotice.reason,'idle');
+  now+=300001;assert.equal((await a.call('state',undefined,token)).data.queueNotice,undefined);
+  assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM entries').get().n,0);
+ }finally{await a.close()}
+});
+test('League closes while waiting: terminal reason, no entry or wallet change',async()=>{
+ let now=Date.now();const a=await setup({fast:true,clock:()=>now,adminEmail,adminInvite});try{
+  const admin=await a.call('admin/setup',{email:adminEmail,password,invite:adminInvite});
+  const p=await a.call('register',{name:'League Wait',email:'queue-league@example.invalid',password});
+  const event=await a.call('admin/leagues',{title:'Closed soon',mode:'boxing',friendly:false,opens:new Date(now-1000).toISOString(),closes:new Date(now+1000).toISOString()},undefined,admin.cookie);
+  const joined=await a.call('join',{mode:'boxing',eventId:event.data.id},p.data.token);assert.equal(joined.status,200);
+  now+=1001;await sleep(100);
+  const state=(await a.call('state',undefined,p.data.token)).data;assert.equal(state.room,null);assert.equal(state.queueNotice.reason,'event_closed');assert.equal(state.user.coins,100);assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM entries').get().n,0);
+ }finally{await a.close()}
+});
+test('Existing countdown cancels when one player expires; returning player rejoins without old countdown or charge',async()=>{
+ let now=Date.now();const a=await setup({fast:true,clock:()=>now});try{
+ const p=await a.call('register',{name:'Countdown One',email:'count1@example.invalid',password});
+ const q=await a.call('register',{name:'Countdown Two',email:'count2@example.invalid',password});
+ await a.call('join',{mode:'boxing'},p.data.token);await a.call('join',{mode:'boxing'},q.data.token);await sleep(80);
+ const joined=(await a.call('state',undefined,p.data.token)).data;assert.equal(joined.room.status,'countdown');
+ // Keep q recent directly via disposable in-memory room fixture; p is stale.
+ now+=20001;a.app.rooms.get(joined.room.id).players.get(q.data.user.id).lastSeen=now;
+ const expired=(await a.call('state',undefined,p.data.token)).data;assert.equal(expired.queueNotice.reason,'idle');
+ const waiting=(await a.call('state',undefined,q.data.token)).data;assert.equal(waiting.room.status,'waiting');assert.equal(waiting.room.startAt,null);
+ const again=(await a.call('join',{mode:'boxing'},p.data.token)).data;assert.equal(again.room.id,joined.room.id);assert.equal(again.room.status,'waiting');assert.equal(again.queueNotice,undefined);assert.equal(again.user.coins,100);
+ assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM entries').get().n,0);
+ }finally{await a.close()}
+});

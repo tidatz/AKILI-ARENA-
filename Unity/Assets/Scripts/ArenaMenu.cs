@@ -39,6 +39,7 @@ namespace AkiliArena {
         readonly System.Collections.Generic.Dictionary<string,Button> sportControls=new System.Collections.Generic.Dictionary<string,Button>();
         void LoadGamePreferences(){
             effectsEnabled=PlayerPrefs.GetInt("ArenaEffects",1)!=0;
+            hapticsEnabled=PlayerPrefs.GetInt("ArenaHaptics",0)!=0;
             autoGas=PlayerPrefs.GetInt("ArenaAutoGas",0)!=0;
             ecoGraphics=PlayerPrefs.GetInt("ArenaEcoGraphics",0)!=0;
             practiceLevel=Mathf.Clamp(PlayerPrefs.GetInt("ArenaPracticeLevel",1),0,3);
@@ -47,6 +48,7 @@ namespace AkiliArena {
         }
         void SaveGamePreferences(){
             PlayerPrefs.SetInt("ArenaEffects",effectsEnabled?1:0);
+            PlayerPrefs.SetInt("ArenaHaptics",hapticsEnabled?1:0);
             PlayerPrefs.SetInt("ArenaAutoGas",autoGas?1:0);
             PlayerPrefs.SetInt("ArenaEcoGraphics",ecoGraphics?1:0);
             PlayerPrefs.SetInt("ArenaPracticeLevel",practiceLevel);
@@ -60,7 +62,8 @@ namespace AkiliArena {
             Btn(root,ecoGraphics?Local("Grafiki nyepesi • 30 FPS","Light graphics • 30 FPS"):Local("Grafiki • 60 FPS","Graphics • 60 FPS"),new Vector2(.52f,.49f),new Vector2(.94f,.63f),()=>{ecoGraphics=!ecoGraphics;SaveGamePreferences();Render("settings");});
             Btn(root,autoGas?Local("Mbio: GASI AUTO","Racing: AUTO GAS"):Local("Mbio: GASI MANUAL","Racing: MANUAL GAS"),new Vector2(.06f,.31f),new Vector2(.48f,.45f),()=>{autoGas=!autoGas;SaveGamePreferences();Render("settings");},autoGas);
             Btn(root,english?"Language: English":"Lugha: Kiswahili",new Vector2(.52f,.31f),new Vector2(.94f,.45f),ToggleLanguage);
-            Btn(root,"Rudi",new Vector2(.35f,.10f),new Vector2(.65f,.23f),()=>Render(settingsBack),true);
+            Btn(root,Local("Mtetemo: ","Vibration: ")+(hapticsEnabled?Local("WASHA","ON"):Local("ZIMWA","OFF")),new Vector2(.06f,.12f),new Vector2(.48f,.26f),()=>{hapticsEnabled=!hapticsEnabled;SaveGamePreferences();Render("settings");},hapticsEnabled);
+            Btn(root,"Rudi",new Vector2(.52f,.12f),new Vector2(.94f,.26f),()=>Render(settingsBack),true);
         }
         void UpdateSportControls(Room room,Athlete self){
             bool active=room.status=="active"&&!self.forfeit&&!self.finished;

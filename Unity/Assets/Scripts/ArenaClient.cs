@@ -40,6 +40,7 @@ namespace AkiliArena {
         }
         PracticeSession practice;
         State liveView;
+        string seenQueueNotice;
         int practiceLevel=1,sessionEpoch;
         readonly string[] levels={"Easy","Normal","Hard","Legendary"};
         string Local(string sw,string en)=>english?en:sw;
@@ -137,12 +138,12 @@ namespace AkiliArena {
         void OpenAccountCentre(){var target=string.IsNullOrEmpty(ArenaConfig.Endpoint)?(screen=="login"&&urlInput!=null?urlInput.text.Trim().TrimEnd('/'):endpoint):ArenaConfig.Endpoint;
             if(!ArenaConfig.IsAllowed(target)){error="Weka HTTPS server URL halali.";uiDirty=true;return;}Application.OpenURL(target+"/account.html");
         }
-        void OnApplicationPause(bool paused){appPaused=paused;if(paused)ResetArcadeInput();if(!paused){nextPoll=0;lastSuccess=-1000;uiDirty=true;}}
+        void OnApplicationPause(bool paused){appPaused=paused;if(paused){ResetArcadeInput();sportFeedback.Reset();StopSportEffects();}if(!paused){nextPoll=0;lastSuccess=-1000;uiDirty=true;}}
         void Clear() {foreach(Transform child in root){child.gameObject.SetActive(false);Destroy(child.gameObject);} }
         void Render(string page) {
             ResetArcadeInput();
             if(page!="recovery")recoverySecret=null;if(page!="login")registering=false;screen=page;Clear();leagueJoinButtons.Clear();buyButtons.Clear();equipButtons.Clear();sportControls.Clear();sportHealth=null;sportStamina=null;sportFocus=null;sportVitalText=null;wallet=null;status=null;scoreboard=null;challenger=null;
-            bool match=page=="match";world.SetVisible(match);
+            bool match=page=="match";world.SetVisible(match);if(!match){sportFeedback.Reset();StopSportEffects();}
             Application.targetFrameRate=ecoGraphics?30:60;world.SetArcadePerformance(ecoGraphics);
             Screen.sleepTimeout=match||page=="lobby"?SleepTimeout.NeverSleep:SleepTimeout.SystemSetting;
             if(page=="login")receivedAt=0;
@@ -325,6 +326,17 @@ namespace AkiliArena {
                 var current=s.room.players?.FirstOrDefault(p=>p.id==s.user.id);
                 if(prior!=null&&current!=null)current.stepIndex=Math.Max(current.stepIndex,prior.stepIndex);
             }
+            if(s.room==null&&s.queueNotice!=null&&s.queueNotice.roomId!=seenQueueNotice){
+                seenQueueNotice=s.queueNotice.roomId;receivedAt=Time.unscaledTime+12;
+                switch(s.queueNotice.reason){
+                    case "idle":error=Local("Umetolewa kwenye foleni kwa kukosa muunganisho. Hakuna AC iliyokatwa. Jiunge tena.","Queue expired after disconnection. No entry AC deducted. Rejoin.");break;
+                    case "event_closed":error=Local("Ligi imefungwa kabla ya mechi. Hakuna AC iliyokatwa.","League closed before the match. No entry AC deducted.");break;
+                    case "balance":error=Local("AC haitoshi kuanza mechi. Hakuna AC iliyokatwa kwenye mechi hii.","Not enough AC to start. No entry AC deducted for this match.");break;
+                    default:error=Local("Foleni imefungwa kabla ya mechi. Jiunge tena.","Queue closed before the match. Rejoin.");break;
+                }
+            }else if(s.room==null&&state?.room!=null&&(state.room.status=="waiting"||state.room.status=="countdown")&&screen=="lobby"&&!busy){
+                error=Local("Foleni hii haipatikani tena. Jiunge tena.","This queue is no longer available. Rejoin.");receivedAt=Time.unscaledTime+12;
+            }
             state=s;SyncLiveDrive(s);lastSuccess=Time.unscaledTime;uiDirty=true;}
         // Keep targets distinguishable even when the device font lacks a glyph.
         string GateLabel(string symbol){
@@ -398,6 +410,7 @@ namespace AkiliArena {
                 var self=r.players.FirstOrDefault(p=>p.id==state.user.id);
                 if(self==null)return;
                 world.Apply(r,state.user.id,ActiveDrive);
+                UpdateSportFeedback(r,self);
                 if(IsArcade){RefreshArcadeHud();return;}
                 UpdateSportControls(r,self);
                 if(scoreboard!=null)scoreboard.text=ModeName(r.mode)+"\n"+(self.forfeit?"FORFEIT\n":"")+"Focus "+self.focus+"%  |  Stamina "+self.stamina+"%\n"+(r.mode=="boxing"?"Health "+self.health+"%  |  R"+r.round+" "+r.phase:"Distance "+Mathf.RoundToInt(self.progress)+" / "+r.distance+"m")+"\n"+string.Join("\n",r.players.OrderByDescending(p=>r.mode=="boxing"?p.score:p.progress).Take(6).Select(p=>p.name+"  "+(r.mode=="boxing"?p.score:p.progress).ToString("0")));
@@ -412,6 +425,7 @@ namespace AkiliArena {
                         challenger.text=(practice!=null?"BOT  ":Local("Mpinzani  ","Opponent  "))+other.health+" HP  •  "+(r.phase=="rest"?T("Pumzika"):self.counter?T("COUNTER sasa!"):other.block?"BLOCK":other.dodge?"DODGE":Local("Ngumi","Fight"))+"  "+((r.roundEnds-state.serverTime+999)/1000)+"s";
                     }
                     else challenger.text=self.counter?T("COUNTER sasa!"):r.phase=="rest"?T("Pumzika"):T("Soma mpinzani; block na counter.");
+                    if(practice!=null&&(r.mode=="boxing"||r.mode=="sprint"))challenger.text+="\n"+SportGuide(r,self);
                 }
             }
         }

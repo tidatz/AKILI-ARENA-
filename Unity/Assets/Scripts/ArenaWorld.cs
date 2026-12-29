@@ -15,7 +15,7 @@ namespace AkiliArena {
         readonly Color road=new Color32(40,49,58,255), grass=new Color32(39,91,79,255), teal=new Color32(37,221,192,255), gold=new Color32(235,177,60,255), white=new Color32(236,241,247,255);
         public void SetVisible(bool show){gameObject.SetActive(show);}
         void Awake(){
-            var cg=new GameObject("Arena camera");cg.transform.SetParent(transform,false);cam=cg.AddComponent<Camera>();cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=new Color32(87,135,159,255);cam.fieldOfView=63;cam.farClipPlane=500;
+            var cg=new GameObject("Arena camera");cg.transform.SetParent(transform,false);cam=cg.AddComponent<Camera>();cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=new Color32(87,135,159,255);cam.fieldOfView=63;cam.farClipPlane=500;if(FindFirstObjectByType<AudioListener>()==null)cg.AddComponent<AudioListener>();
             var lg=new GameObject("Arena lighting");lg.transform.SetParent(transform,false);sun=lg.AddComponent<Light>();sun.type=LightType.Directional;sun.intensity=1.35f;sun.shadows=LightShadows.Soft;lg.transform.rotation=Quaternion.Euler(43,-28,0);RenderSettings.ambientLight=new Color(.54f,.58f,.65f);
         }
         Material Mat(Color c){if(mats.TryGetValue(c,out var m))return m;var baseMat=Resources.Load<Material>("ArenaMaterial");var shader=Shader.Find("Standard")??Shader.Find("Diffuse");m=baseMat!=null?new Material(baseMat):new Material(shader);m.color=c;if(m.HasProperty("_Glossiness"))m.SetFloat("_Glossiness",.45f);mats[c]=m;return m;}

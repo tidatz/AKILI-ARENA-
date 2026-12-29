@@ -1,4 +1,4 @@
-# AKILI ARENA — traceability: audit 45 items, waves 1–4
+# AKILI ARENA — traceability: audit 45 items, waves 1–5
 QA #7 parent f1a1b45e041d2b1003d44589a6d544bdabaf528c. RC5 source candidate, not released.
 Statuses: **LOCAL** = scoped fix covered by local automated regression only; **CANDIDATE** = source change, full verification pending; **OPEN** = unresolved; **GATE** = external/device/owner verification required. None means production acceptance.
 All 45 outstanding items from the owner's December 29 audit are tracked. Preserve no real cash-out, no music, no paid spend without consent, no merge or release without approval. Payment and arcade-v2 features stay off by default.
@@ -14,10 +14,10 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 07 | Environments and art variety | CANDIDATE: original athlete outfit/gear, closer ring and track cameras and start blocks; venue variety and actual rendered environments still open. |
 | 08 | Physics/handling | CANDIDATE: server arcade model mirrors main offline dynamics; not full rigidbody/traction physics or device proof. |
 | 09 | Game menu presentation | CANDIDATE: sport-specific training setup with artwork and concise guide, dedicated device settings; actual Unity screens not verified. |
-| 10 | Interactive tutorial | CANDIDATE: guide describes new racing vs legacy league controls; Boxing/Sprint now have dedicated training setup and guided practice, locked invalid controls and upcoming rhythm sequence; interactive step-by-step tutorial still absent. |
+| 10 | Interactive tutorial | CANDIDATE: guide describes new racing vs legacy league controls; Boxing/Sprint now have dedicated training setup and guided practice, locked invalid controls and upcoming rhythm sequence; context-sensitive practice prompts advance from observed punches/strides to defense/focus/boost; no full scripted tutorial or physical QA yet. |
 | 11 | Cosmetics ownership and preview | CANDIDATE: native owned/equipped indicators, disabled unavailable actions; asset preview and device QA pending. |
 | 12 | Detailed match results | CANDIDATE: v2 results display correct gates and reward; offline Boxing HP/points and Sprint distance/correct/misses/DNF added; detailed online analytics still open. |
-| 13 | Sound effects, haptics, mute | CANDIDATE: existing original racing non-music effects and new persisted global mute; sport-specific sound/haptics and physical tests open. |
+| 13 | Sound effects, haptics, mute | CANDIDATE: existing original racing non-music effects and new persisted global mute; original short boxing/sprint noise transients follow confirmed snapshot changes; duplicate/stale suppressions and waveform bounds tested in portable harness; optional default-off haptics with 1.2s throttle. Actual audio/vibration on Android still open. |
 | 14 | Persistent settings | CANDIDATE: local language, sound mute, target FPS, gas mode, track, difficulty; device restart test pending. |
 | 15 | Complete bilingual UI | OPEN. |
 | 16 | Physical performance/accessibility | GATE: no current physical Android or Unity editor. |
@@ -25,8 +25,8 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 18 | Anti-cheat/collusion | CANDIDATE: reject forged movement, old sequence, stale controls, one server wallet; full anti-bot/collusion review remains open. |
 | 19 | Boxing fairness | LOCAL: no score => no ranked reward or points; actual scored defense remains eligible. Two tests. No production change. |
 | 20 | Matchmaking and private rooms | OPEN. |
-| 21 | Queue expiry feedback | OPEN. |
-| 22 | Resume/restart/multiserver | OPEN; existing refund tests pass. |
+| 21 | Queue expiry feedback | CANDIDATE: existing 20-second idle expiry, closed league and admission-failure reason provided only to affected player; countdown resets below minimum; 3 synthetic HTTP regressions and native bilingual notice. Actual Android network interruption remains unverified. |
+| 22 | Resume/restart/multiserver | CANDIDATE: reconnect within idle window retains same queue; after expiry rejoin without previous countdown or fee. Native fallback for vanished queue and 25-second active-forfeit boundary enforced before refresh; restart notices/refund cross-instance architecture still open. |
 | 23 | Economy balancing | GATE: approved economy rules/caps & anti-farming simulation; no change to prizes/fees this wave other than score eligibility. |
 | 24 | Daily reset clarity | LOCAL for API UTC reset metadata, tested rollover; native shows local next reset when claimed, compile/device pending. |
 | 25 | Leaderboards/seasons | OPEN. |
@@ -45,7 +45,7 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 38 | Operations dashboard | CANDIDATE: distinguish deletion states, league duplication guard, audit; integrated main helpdesk/operations retained, all six admin lists paginated with local API/view tests. Broader alert/on-call/runtime operations open. |
 | 39 | Backup/restore & monitoring | GATE: integrated main verified recovery rotation and isolated restore tests pass; production backup/restore and actual monitoring unverified. |
 | 40 | Live signed-in/physical/capacity tests | GATE: production not modified; local test suite and 4-client local HTTP race only. |
-| 41 | Release/QA signing | GATE: QA7 preserved; approved free QA8 queued for prior revision 8bc1331. New wave 3 not included; actual QA8 result, signing/upgrade test pending. |
+| 41 | Release/QA signing | GATE: QA7 preserved; approved free QA8 succeeded for prior revision 8bc1331; APK archive integrity and hash verified, no physical play test. Waves 3–5 not included; integrated Unity compile/signing/upgrade test pending. |
 | 42 | Versioning | CANDIDATE: RC5 version/build code10 in source; signing/upgrade compatibility untested. |
 | 43 | Android/iOS store acceptance | GATE: device, publishing eligibility, current app policies/signing; no store actions. |
 | 44 | Automated release/test gates | CANDIDATE: five added backend regression cases plus four arcade cases; browser acceptance harness written but cannot execute without installed Chromium. CI/physical gates remain. |
@@ -56,3 +56,5 @@ Backend: run `cd backend && npm test`, 40/40 passed against the fetched exact tr
 Wave 3: 56/56 executable portable C# model checks (official .NET SDK 8.0.428 verified SHA-512; Unity resource lookup stub only), 40/40 backend Node tests on isolated candidate, 14 C# syntax parses (not Unity compilation). Main concurrently advanced to b49d7d6a1a721ea51aabcb0db83ed49c321948a5, 45/45 local Node tests of that separate main tree; explicit-base merge-tree found overlapping package, account HTML/JS, server and release test changes. Main has separate help/operations/recovery changes; no merged validation or production readiness claim. No backend changes in wave 3; main untouched. See [PRACTICE-PARITY-PASS.md](PRACTICE-PARITY-PASS.md).
 
 Wave 4: see [INTEGRATION-PASS.md](INTEGRATION-PASS.md). Isolated integration preserves both RC6 main and wave 3 feature source, 56/56 Node tests, 56/56 portable model checks. No main merge, deployment, live database or release.
+
+Wave 5: see [SPORT-FEEDBACK-PASS.md](SPORT-FEEDBACK-PASS.md). 59/59 Node regressions and 76/76 executable portable C# checks; 16 C# syntax parses. No new Unity build or actual Android test.

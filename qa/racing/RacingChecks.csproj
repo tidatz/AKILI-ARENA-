@@ -7,5 +7,6 @@
     <Compile Include="../../Unity/Assets/Scripts/ArcadeRaceDrive.cs" Link="ArcadeRaceDrive.cs" />
     <Compile Include="../../Unity/Assets/Scripts/ArenaPractice.cs" Link="ArenaPractice.cs" />
     <Compile Include="../../Unity/Assets/Scripts/ArenaProtocol.cs" Link="ArenaProtocol.cs" />
+    <Compile Include="../../Unity/Assets/Scripts/ArenaSportFeedback.cs" Link="ArenaSportFeedback.cs" />
   </ItemGroup>
 </Project>
