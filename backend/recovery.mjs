@@ -44,3 +44,21 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
   await snapshot(source,dest,mode==='restore');
   console.log('Database integrity, references and wallet balances verified.');
 }
+
+// Local recovery points are a supplement, not a substitute for independent storage.
+// Store no usable session, invite or recovery hashes. Never replace the live DB.
+export async function dailyRecoveryPoint(source,day=new Date().toISOString().slice(0,10)){
+  const {readdirSync,statfsSync,statSync}=await import('node:fs');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw Error('Invalid backup date');
+  const dir=resolve(dirname(source),'recovery-points');
+  mkdirSync(dir,{recursive:true,mode:0o700});
+  const target=resolve(dir,'arena-'+day+'.sqlite');
+  if(existsSync(target))return false;
+  const space=statfsSync(dir);
+  const bytes=statSync(source).size+(existsSync(source+'-wal')?statSync(source+'-wal').size:0);
+  if(space.bavail*space.bsize<bytes*4+64*1024*1024)throw Error('Not enough recovery space');
+  await snapshot(source,target,true);
+  const points=readdirSync(dir).filter(f=>/^arena-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f)).sort();
+  for(const old of points.slice(0,-3))rmSync(resolve(dir,old));
+  return true;
+}

@@ -61,3 +61,18 @@ if (process.env.ARENA_CHECK_ABLINER === '1') {
     'https://akili-arena-production.up.railway.app/api/webhooks/abliner');
   console.log('Arena payment check ' + JSON.stringify(report));
 }
+
+if(requireVolume){
+  const {dailyRecoveryPoint}=await import('./recovery.mjs');
+  let running=false;
+  async function protect(){
+    if(running||stopping)return;
+    running=true;
+    try{
+      if(await dailyRecoveryPoint(dbPath))console.log('Arena local recovery point verified');
+    }catch{console.error('Arena local recovery point failed. Check storage and integrity.')}
+    finally{running=false}
+  }
+  await protect();
+  setInterval(protect,3600000).unref();
+}

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {setTimeout as pause} from 'node:timers/promises';
 import {createArena} from '../server.mjs';
-const arena=createArena({dbPath:':memory:',registrationMode:'open'});
+const adminEmail='qa@example.invalid',adminInvite=crypto.randomUUID();
+const arena=createArena({adminEmail,adminInvite,dbPath:':memory:',registrationMode:'open'});
 await new Promise(resolve=>arena.server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+arena.server.address().port+'/api/';
 const started=Date.now();
@@ -54,5 +55,11 @@ try{
  assert.equal(rooms.size,3);
  assert.equal(arena.db.prepare("SELECT COUNT(*) n FROM ledger WHERE reason='Match entry'").get().n,10);
  assert.equal(arena.db.prepare("SELECT COUNT(*) n FROM matches WHERE status='done'").get().n,3);
+ const setup=await fetch(base+'admin/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:adminEmail,invite:adminInvite,password:crypto.randomUUID()})});
+ assert.equal(setup.status,201);
+ const ops=await (await fetch(base+'admin/operations',{headers:{cookie:setup.headers.get('set-cookie').split(';')[0]}})).json();
+ assert.deepEqual(ops.audience,{players:10,repeatPlayers:0});
+ assert.deepEqual(Object.fromEntries(ops.games.map(g=>[g.mode,g.games])),{racing:1,sprint:1,boxing:1});
+ console.log('Admin analytics checked against completed rooms',JSON.stringify(ops.audience),JSON.stringify(ops.games));
  console.log('PASS • 3 results, 10 reconciled balances, '+Math.round((Date.now()-started)/1000)+'s');
 }finally{arena.close()}
