@@ -3,7 +3,27 @@ using UnityEngine.UI;
 
 namespace AkiliArena {
     public partial class ArenaClient {
-        bool registering;
+        bool registering,networkIssue;
+        float receivedAt;
+        Button dailyButton;
+        string Tip(string mode){
+            if(mode=="racing")return Local("Chagua alama inayofanana na lengo. Tumia BOOST ukifika 100%.","Match the target symbol. Use BOOST at 100% focus.");
+            if(mode=="sprint")return Local("L ni LEFT, R ni RIGHT. Pumzika nguvu zikipungua.","Tap LEFT for L, RIGHT for R. Rest to regain stamina.");
+            return Local("Zuia kwa BLOCK au kwepa kwa DODGE. Jibu kwa COUNTER.","BLOCK or DODGE, then strike with COUNTER.");
+        }
+        void Guide(){
+            Strong(root,Local("Jinsi ya kucheza","How to play"),34,White,new Vector2(.05f,.745f),new Vector2(.94f,.85f));
+            string[] modes={"racing","boxing","sprint"};
+            for(int i=0;i<3;i++){
+                string mode=modes[i];float y=.55f-i*.155f;
+                var row=Block(root,mode,new Vector2(.05f,y),new Vector2(.95f,y+.14f),Panel);Round(row);
+                Strong(row,ModeName(mode),23,Accent,new Vector2(.02f,.4f),new Vector2(.28f,.93f));
+                Strong(row,(i==1?"2":"4–8")+Local(" wachezaji"," players"),17,Muted,new Vector2(.02f,.1f),new Vector2(.28f,.45f));
+                Strong(row,Tip(mode),21,White,new Vector2(.30f,.09f),new Vector2(.98f,.91f));
+            }
+            Btn(root,"Rudi",new Vector2(.05f,.09f),new Vector2(.45f,.205f),()=>Render("home"));
+            Btn(root,Local("Mazoezi bila intaneti","Offline practice"),new Vector2(.49f,.09f),new Vector2(.95f,.205f),OpenPractice,true);
+        }
         Texture2D sports,shade;
         Sprite tile;
         Text submitLabel;
