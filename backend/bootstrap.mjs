@@ -54,3 +54,10 @@ for (const signal of ['SIGTERM','SIGINT']) process.on(signal, () => {
   // Railway may terminate containers; unfinished entries are refunded on restart.
   setTimeout(() => process.exit(0), 8000).unref();
 });
+
+if (process.env.ARENA_CHECK_ABLINER === '1') {
+  const { Abliner, checkAbliner } = await import('./abliner.mjs');
+  const report = await checkAbliner(new Abliner(),
+    'https://akili-arena-production.up.railway.app/api/webhooks/abliner');
+  console.log('Arena payment check ' + JSON.stringify(report));
+}

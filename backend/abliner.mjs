@@ -23,3 +23,30 @@ export class Abliner {
  }
  async lookup(id){const rows=await this.call('/transactions?customer_reference='+encodeURIComponent(id));return Array.isArray(rows)?rows.find(x=>x.customer_reference===id):null}
 }
+
+// Explicit deployment diagnostic. Never log provider responses, balances or keys.
+export async function checkAbliner(client, expectedCallback) {
+  const report = {
+    checkout: client.enabled ? 'on' : 'off',
+    callback: client.callback === expectedCallback,
+    secretFormat: /^whsec_\S+$/.test(client.secret || ''),
+    keyFormat: /^tsl_live_\S+$/.test(client.key || ''),
+    auth: 'skipped'
+  };
+  if (!client.key || /\s/.test(client.key)) return report;
+  try {
+    const response = await client.fetcher('https://abliner.net/api/v1/balance', {
+      method:'GET', redirect:'error', signal:AbortSignal.timeout(8000),
+      headers:{Authorization:'Bearer '+client.key, Accept:'application/json'}
+    });
+    if (!response.ok) {
+      report.auth = 'http_' + response.status;
+      await response.body?.cancel();
+    } else {
+      const result = await response.json();
+      report.auth = result?.status === 'success' && result.data && typeof result.data === 'object'
+        ? 'accepted' : 'unconfirmed';
+    }
+  } catch { report.auth = 'unreachable_or_invalid_response'; }
+  return report;
+}
