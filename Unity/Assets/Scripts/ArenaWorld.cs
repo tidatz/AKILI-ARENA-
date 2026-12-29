@@ -5,7 +5,7 @@ using UnityEngine;
 namespace AkiliArena {
     // Native geometry and animation: art blockout, not final photo-realistic assets.
     public partial class ArenaWorld : MonoBehaviour {
-        class Actor { public GameObject root; public Transform[] limbs; public Vector3 target; public int score; public float punchUntil; public bool boost; public float speed, yaw, tilt; public Transform nitro; }
+        class Actor { public GameObject root; public Transform[] limbs; public Vector3 target; public int score; public float punchUntil; public bool boost; public float speed, yaw, tilt; public Transform nitro; public HumanRig human; public int previousHealth,health; public bool dodge,block,finished,rightStrike; public float hitUntil,observedProgress,lastStateTime; }
         readonly Dictionary<string,Actor> actors=new Dictionary<string,Actor>();
         readonly Dictionary<Color,Material> mats=new Dictionary<Color,Material>();
         readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
@@ -64,6 +64,15 @@ namespace AkiliArena {
             Cube(stage,"Ground",new Vector3(0,-.22f,length/2),new Vector3(145,.4f,length+70),grass);
             var track=Cube(stage,"Track",new Vector3(0,.02f,length/2),new Vector3(width,.12f,length),racing?road:new Color32(151,72,52,255));track.GetComponent<Renderer>().sharedMaterial=TrackMaterial(racing,width,length);
             RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogColor=new Color32(87,135,159,255);RenderSettings.fogStartDistance=90;RenderSettings.fogEndDistance=260;
+            if(!racing){
+                cam.fieldOfView=55;
+                Cube(stage,"Start line",new Vector3(0,.13f,0),new Vector3(width,.025f,.16f),white);
+                for(int lane=0;lane<8;lane++){
+                    float x=-width/2+(lane+.5f)*width/8;
+                    Cube(stage,"Starting block rail",new Vector3(x,.13f,-.58f),new Vector3(.13f,.035f,.70f),road);
+                    for(int side=-1;side<=1;side+=2){var block=Cube(stage,"Starting block pedal",new Vector3(x+side*.15f,.18f,-.57f+side*.15f),new Vector3(.19f,.12f,.27f),new Color32(184,195,208,255));block.localRotation=Quaternion.Euler(-26,0,0);}
+                }
+            }
             int lanes=8;for(int i=0;i<=lanes;i++){float x=-width/2+i*width/lanes;Cube(stage,"Lane marking",new Vector3(x,.10f,length/2),new Vector3(.10f,.02f,length),white);}
             for(int i=0;i<lanes;i++)Cube(stage,"Finish stripe",new Vector3(-width/2+(i+.5f)*width/lanes,.11f,distance),new Vector3(width/lanes,.03f,1.5f),i%2==0?white:road);
             for(int side=-1;side<=1;side+=2){
@@ -83,7 +92,7 @@ namespace AkiliArena {
             for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2)Cube(stage,"Ring corner",new Vector3(i*5.2f,1.55f,j*5.2f),new Vector3(.35f,2.5f,.35f),i==j?teal:gold);
             foreach(float y in new[]{1.25f,1.82f,2.39f})for(int s=-1;s<=1;s+=2){Cube(stage,"Rope",new Vector3(0,y,s*5.2f),new Vector3(10.4f,.07f,.07f),white);Cube(stage,"Rope",new Vector3(s*5.2f,y,0),new Vector3(.07f,.07f,10.4f),white);}
             for(int s=-1;s<=1;s+=2)for(int i=0;i<4;i++)Cube(stage,"Tiered seats",new Vector3(s*(8+i*1.4f),.45f+i*.65f,0),new Vector3(1.4f,.9f+i*1.3f,18),new Color32(24,37,53,255));
-            cam.transform.position=new Vector3(0,7.2f,-11.5f);cam.transform.LookAt(new Vector3(0,1.3f,0));
+            cam.fieldOfView=50;cam.transform.position=new Vector3(0,3.2f,-6.4f);cam.transform.LookAt(new Vector3(0,1.32f,0));
         }
         Color Skin(Athlete p,int index){if(p.skin=="gold")return gold;if(p.skin=="ember")return new Color32(221,67,73,255);if(p.skin=="ocean")return new Color32(45,129,231,255);return index%2==0?teal:new Color32(224,122,71,255);}
         bool AddImportedShell(Transform root,Color paint){
@@ -139,6 +148,8 @@ namespace AkiliArena {
             return Primitive(p,PrimitiveType.Capsule,name,new Vector3(0,-length*.5f,0),new Vector3(girth,length*.5f,girth),color);
         }
         Actor Human(Athlete p,int i,bool boxer){
+            var imported=ImportedHuman(p,i,boxer);if(imported!=null)return imported;
+            Debug.LogError("ArenaAthlete missing: using diagnostic placeholder, not the release model.");
             var root=new GameObject(p.name);root.transform.SetParent(stage,false);var c=Skin(p,i);
             var tones=new[]{new Color32(100,64,46,255),new Color32(151,98,68,255),new Color32(198,137,100,255),new Color32(226,173,129,255)};
             Color skin=tones[i%tones.Length],dark=new Color32(34,38,45,255);
@@ -171,9 +182,15 @@ namespace AkiliArena {
             var stale=new List<string>();foreach(var id in actors.Keys)if(!active.Contains(id))stale.Add(id);
             foreach(var id in stale){actors[id].root.SetActive(false);Destroy(actors[id].root);actors.Remove(id);}
             for(int i=0;i<r.players.Length;i++){
-                var p=r.players[i];if(!actors.TryGetValue(p.id,out var a)){a=mode=="racing"?Car(p,i):Human(p,i,mode=="boxing");actors[p.id]=a;a.root.transform.position=mode=="boxing"?new Vector3(i==0?-1.6f:1.6f,.63f,0):Vector3.zero;}
+                var p=r.players[i];if(!actors.TryGetValue(p.id,out var a)){a=mode=="racing"?Car(p,i):Human(p,i,mode=="boxing");actors[p.id]=a;a.root.transform.position=mode=="boxing"?new Vector3(i==0?-.73f:.73f,.63f,0):Vector3.zero;}
                 a.root.SetActive(!p.forfeit);a.boost=p.boost;
-                if(mode=="boxing"){a.target=new Vector3(i==0?-1.6f:1.6f,.63f,p.dodge ? .38f : 0);a.root.transform.rotation=Quaternion.Euler(0,i==0?90:-90,0);if(p.score>a.score)a.punchUntil=Time.time+.32f;a.score=p.score;}
+                if(a.human!=null){
+                    float elapsed=Time.unscaledTime-a.lastStateTime;
+                    if(p.progress>a.observedProgress&&elapsed>.001f){float measured=Mathf.Clamp((p.progress-a.observedProgress)/elapsed,0,13);a.speed=Mathf.Lerp(a.speed,measured,.55f);a.lastStateTime=Time.unscaledTime;a.observedProgress=p.progress;}else if(elapsed>.6f)a.speed*=.85f;
+                    if(p.health<a.previousHealth)a.hitUntil=Time.time+.35f;a.previousHealth=p.health;a.health=p.health;
+                    a.block=p.block;a.dodge=p.dodge;a.finished=p.finished;
+                }
+                if(mode=="boxing"){a.target=new Vector3(i==0?-.73f:.73f,.63f,p.dodge ? .24f : 0);a.root.transform.rotation=Quaternion.Euler(0,i==0?90:-90,0);if(p.score>a.score&&!p.block&&!p.dodge){a.punchUntil=Time.time+.40f;a.rightStrike=!a.rightStrike;}a.score=p.score;}
                 else{float width=mode=="racing"?28:19;float x=-width/2+(i+.5f)*width/8;if(mode=="racing")x+=Mathf.Clamp(p.lane-1,-1,1)*.30f;a.target=new Vector3(x,.12f,p.progress);if(p.id==me)cameraZ=p.progress;}
             }
         }
@@ -183,15 +200,17 @@ namespace AkiliArena {
             foreach(var a in actors.Values){
                 a.root.transform.position=Vector3.Lerp(a.root.transform.position,a.target,Mathf.Clamp01(dt*7));
                 if(mode=="racing"){foreach(var w in a.limbs)w.Rotate(Vector3.right,dt*(a.boost?750:430),Space.Self);}
+                else if(mode=="sprint"&&a.human!=null){PoseSprint(a,dt);}
+                else if(mode=="boxing"&&a.human!=null){PoseBoxing(a,dt);}
                 else if(mode=="sprint"){float z=Mathf.Sin(Time.time*10+(a.boost?2:0))*45;a.limbs[0].localRotation=Quaternion.Euler(z,0,0);a.limbs[1].localRotation=Quaternion.Euler(-z,0,0);a.limbs[2].localRotation=Quaternion.Euler(-z,0,0);a.limbs[3].localRotation=Quaternion.Euler(z,0,0);a.limbs[4].localRotation=Quaternion.Euler(Mathf.Max(0,-z)*1.45f,0,0);a.limbs[5].localRotation=Quaternion.Euler(Mathf.Max(0,z)*1.45f,0,0);a.limbs[6].localRotation=Quaternion.Euler(-80,0,0);a.limbs[7].localRotation=Quaternion.Euler(-80,0,0);}
                 else{float punch=Time.time<a.punchUntil?-92:-45;a.limbs[2].localRotation=Quaternion.Euler(-43,0,-12);a.limbs[3].localRotation=Quaternion.Euler(punch,0,12);a.limbs[4].localRotation=Quaternion.Euler(8,0,0);a.limbs[5].localRotation=Quaternion.Euler(8,0,0);a.limbs[6].localRotation=Quaternion.Euler(-80,0,0);a.limbs[7].localRotation=Quaternion.Euler(Time.time<a.punchUntil?-12:-85,0,0);}
             }
             if(mode!="boxing"){
                 float x=actors.TryGetValue(selfId??"",out var self)?self.root.transform.position.x:0;
-                var desired=new Vector3(x*.28f,mode=="racing"?8.7f:7.3f,cameraZ-15);
-                cam.transform.position=Vector3.Lerp(cam.transform.position,desired,Mathf.Clamp01(dt*5));cam.transform.LookAt(new Vector3(x*.20f,1.5f,cameraZ+13));
+                var desired=mode=="racing"?new Vector3(x*.28f,8.7f,cameraZ-15):new Vector3(x*.65f,3.6f,cameraZ-6.5f);
+                cam.transform.position=Vector3.Lerp(cam.transform.position,desired,Mathf.Clamp01(dt*5));cam.transform.LookAt(mode=="racing"?new Vector3(x*.20f,1.5f,cameraZ+13):new Vector3(x*.5f,1.25f,cameraZ+5f));
             }
         }
-        void OnDestroy(){StopRaceAudio();if(engineClip!=null)Destroy(engineClip);if(nitroClip!=null)Destroy(nitroClip);ReleaseArcadeMeshes();foreach(var m in mats.Values)Destroy(m);foreach(var mesh in meshes.Values)Destroy(mesh);foreach(var material in trackMats.Values)Destroy(material);foreach(var texture in surfaceTextures)Destroy(texture);}
+        void OnDestroy(){ClearHumanMaterials();StopRaceAudio();if(engineClip!=null)Destroy(engineClip);if(nitroClip!=null)Destroy(nitroClip);ReleaseArcadeMeshes();foreach(var m in mats.Values)Destroy(m);foreach(var mesh in meshes.Values)Destroy(mesh);foreach(var material in trackMats.Values)Destroy(material);foreach(var texture in surfaceTextures)Destroy(texture);}
     }
 }
