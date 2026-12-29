@@ -2,7 +2,7 @@
 
 Original 3D cognitive sports game for Android and iOS by TIDA Academy.
 
-**Current stage • Android 1.0.0-rc.4 candidate.** Open signup is enabled for players. The administrator has separate protected setup. Mobile money remains off. Device, capacity, store and real payment acceptance remain outstanding. See [previous evidence](docs/RC3.md). Run npm test in backend, then node qa/reconnect.mjs and node qa/endurance.mjs against isolated local data. The endurance run needs around 16 minutes.
+**Current stage • Android 1.0.0-rc.5 candidate (not deployed).** Open signup is enabled for players. The administrator has separate protected setup. Mobile money remains off. Device, capacity, store and real payment acceptance remain outstanding. See [previous evidence](docs/RC3.md). Run npm test in backend, then node qa/reconnect.mjs and node qa/endurance.mjs against isolated local data. The endurance run needs around 16 minutes.
 
 ## Repository
 - `Unity/`: Unity 6 LTS native C# client, touch UI, three 3D arenas, lobby/match/results, profile, leaderboard, scheduled league events, daily reward, cosmetic store.
@@ -11,7 +11,7 @@ Original 3D cognitive sports game for Android and iOS by TIDA Academy.
 - `docs/RAILWAY_FREE.md`: free-tier cloud deployment runbook.
 
 ### Modes
-- Speed Racing: 4–8 real players; visual gates, boost and braking.
+- Speed Racing: 4–8 real players; legacy symbol gates remain for old clients and league events. New versioned arcade racing uses real-time control commands in a distinct lobby; disabled unless ARENA_ARCADE_V2_ENABLED=1 after native compilation and staging/physical multiplayer verification.
 - Mind Boxing: 2 real players; attack/block/dodge/counter, rounds, health and stamina.
 - Sprint Battle: 4–8 real players; rhythm, stamina and boost.
 Server starts matches only above minimum population; no bots. It owns scoring and coin balances. AC Coins are internal and non-transferable, with no cash-out. The current defaults are 100 welcome coins, 10 entry coins, daily 20 coins, mode-dependent winner rewards and cosmetic-only store. These are balancing decisions, not monetization approval.

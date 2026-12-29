@@ -16,19 +16,21 @@ namespace AkiliArena {
             public int Target;
             public readonly string[] Choices=new string[3];
         }
-        public readonly Racer[] Cars=new Racer[4];
+        public readonly Racer[] Cars;
         public readonly Checkpoint[] Gates=new Checkpoint[GateCount];
         readonly int difficulty;
         readonly Random random;
-        readonly int[,] botTarget=new int[4,GateCount];
+        readonly int[,] botTarget;
         public readonly int Track;
         public int ElapsedMs { get; private set; }
         public bool Done { get; private set; }
         public float Steering, Throttle, Brake;
         bool boostRequested;
-        public ArcadeRaceDrive(int difficulty,int seed,int track=0) {
+        public ArcadeRaceDrive(int difficulty,int seed,int track=0,int racerCount=4) {
             if(difficulty<0||difficulty>3)throw new ArgumentOutOfRangeException(nameof(difficulty));
             if(track<0||track>1)throw new ArgumentOutOfRangeException(nameof(track));
+            if(racerCount<4||racerCount>8)throw new ArgumentOutOfRangeException(nameof(racerCount));
+            Cars=new Racer[racerCount];botTarget=new int[racerCount,GateCount];
             Track=track;this.difficulty=difficulty;random=new Random(seed);
             var symbols=new[]{"△","○","□","◇","✦"};
             for(int n=0;n<GateCount;n++){
@@ -36,9 +38,9 @@ namespace AkiliArena {
                 var pool=(string[])symbols.Clone();
                 for(int i=0;i<3;i++){int j=random.Next(i,pool.Length);string tmp=pool[i];pool[i]=pool[j];pool[j]=tmp;checkpoint.Choices[i]=pool[i];}
                 Gates[n]=checkpoint;
-                for(int i=1;i<4;i++)botTarget[i,n]=random.Next(100)<new[]{52,66,82,94}[difficulty]?checkpoint.Target:(checkpoint.Target+1+random.Next(2))%3;
+                for(int i=1;i<Cars.Length;i++)botTarget[i,n]=random.Next(100)<new[]{52,66,82,94}[difficulty]?checkpoint.Target:(checkpoint.Target+1+random.Next(2))%3;
             }
-            for(int i=0;i<4;i++)Cars[i]=new Racer{Offset=-4.5f+i*3f};
+            for(int i=0;i<Cars.Length;i++)Cars[i]=new Racer{Offset=-4.5f+i*3f};
         }
         public static float Lane(int lane)=>(lane-1)*LaneWidth;
         public static float Center(float z,int track=0)=>(float)(track==0?14*Math.Sin(z*.012)+8*Math.Sin(z*.023):24*Math.Sin(z*.009)-7*Math.Sin(z*.027));

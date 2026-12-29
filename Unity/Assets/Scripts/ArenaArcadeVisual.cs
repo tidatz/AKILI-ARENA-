@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System;
 using UnityEngine;
 
 namespace AkiliArena {
@@ -158,7 +159,7 @@ namespace AkiliArena {
                 foreach(var wheel in actor.limbs)wheel.Rotate(Vector3.right,actor.speed*dt*165,Space.Self);
                 if(actor.nitro!=null)actor.nitro.gameObject.SetActive(actor.boost);
             }
-            var car=arcadeDrive.Cars[0];float z=car.Progress;
+            int own=Math.Max(0,Array.FindIndex(state.players,p=>p.id==selfId));var car=arcadeDrive.Cars[own];float z=car.Progress;
             float back=arcadeWideCamera?12.5f:7.8f,height=arcadeWideCamera?5.3f:3.25f;
             Vector3 desired=TrackPoint(car.Offset*.78f,z-back,height);
             if(actors.TryGetValue(selfId??"",out var self)){

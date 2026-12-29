@@ -64,6 +64,11 @@ test('Deletion request with existing financial record blocks account and queues 
  const result=await a.call('account/delete',{password,confirmation:'DELETE'},p.data.token);assert.equal(result.status,202);assert.equal(result.data.review,true);
  assert.equal((await a.call('state',undefined,p.data.token)).status,401);assert.equal((await a.call('admin/deletions',undefined,undefined,admin.cookie)).data.requests[0].user_id,id);
  assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM orders WHERE user_id=?').get(id).n,1);
+ const players=await a.call('admin/players',undefined,undefined,admin.cookie);
+ assert.equal(players.data.players.find(x=>x.id===id).status,'deletion_review');
+ assert.equal((await a.call('admin/moderate',{id,suspend:false,reason:'testing review safety'},undefined,admin.cookie)).status,409);
+ assert.equal((await a.call('state',undefined,p.data.token)).status,401);
+ assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM orders WHERE user_id=?').get(id).n,1);
  }finally{await a.close()}
 });
 test('Friendly institution event has free entry, no wallet or global rank change, but event standings',async()=>{
@@ -87,4 +92,43 @@ test('Email adapter uses fixed provider endpoint without logging or returning se
  await mailer.send({email:'player@example.invalid',subject:'Verification',text:'Mock code'});
  assert.equal(sent.url,'https://api.resend.com/emails');assert.equal(sent.options.redirect,'error');assert.equal(sent.options.headers.Authorization,'Bearer mock-sending-key');
  assert.deepEqual(JSON.parse(sent.options.body).to,['player@example.invalid']);
+});
+
+test('Duplicate league schedule is idempotent and audited exactly once',async()=>{
+ const a=await setup({adminEmail,adminInvite});try{
+ const admin=await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+ const form={title:'Synthetic same event',mode:'sprint',friendly:true,opens:new Date(Date.now()+1000).toISOString(),closes:new Date(Date.now()+60000).toISOString()};
+ const first=await a.call('admin/leagues',form,undefined,admin.cookie);
+ const second=await a.call('admin/leagues',form,undefined,admin.cookie);
+ assert.equal(first.status,201);assert.equal(second.status,200);assert.equal(first.data.id,second.data.id);
+ const ranked=await a.call('admin/leagues',{...form,friendly:false},undefined,admin.cookie);
+ assert.equal(ranked.status,201);assert.notEqual(ranked.data.id,first.data.id);
+ assert.equal(a.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action='create-league' AND target=?").get(first.data.id).n,1);
+ }finally{await a.close()}
+});
+
+test('Per-account login rate limit expires without changing credentials',async()=>{
+ let now=Date.now();
+ const a=await setup({clock:()=>now});try{
+ const email='throttle@example.invalid';
+ await a.call('register',{name:'Throttle Player',email,password});
+ for(let i=0;i<8;i++)assert.equal((await a.call('login',{email,password:'incorrect-password-123'})).status,401);
+ assert.equal((await a.call('login',{email,password})).status,429);
+ now+=61000;
+ assert.equal((await a.call('login',{email,password})).status,200);
+ }finally{await a.close()}
+});
+
+test('Daily reward reset reports next UTC midnight without changing wallet policy',async()=>{
+ let now=Date.parse('2026-12-29T23:59:59Z');
+ const a=await setup({clock:()=>now});try{
+ const created=await a.call('register',{name:'Daily Test',email:'daily@example.invalid',password});
+ assert.equal(created.data.dailyResetAt,Date.parse('2026-12-30T00:00:00Z'));
+ const token=created.data.token;
+ assert.equal((await a.call('daily',{},token)).data.user.coins,120);
+ assert.equal((await a.call('daily',{},token)).data.user.coins,120);
+ now+=2000;
+ const state=await a.call('state',undefined,token);assert.equal(state.data.dailyClaimed,false);assert.equal(state.data.dailyResetAt,Date.parse('2026-12-31T00:00:00Z'));
+ assert.equal((await a.call('daily',{},token)).data.user.coins,140);
+ }finally{await a.close()}
 });

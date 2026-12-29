@@ -7,7 +7,7 @@ namespace AkiliArena {
         float receivedAt;
         Button dailyButton;
         string Tip(string mode){
-            if(mode=="racing")return Local("Chagua alama inayofanana na lengo. Tumia BOOST ukifika 100%.","Match the target symbol. Use BOOST at 100% focus.");
+            if(mode=="racing")return Local("Mbio mpya: geuza kupitia njia yenye alama sahihi, tumia gasi, breki na NITRO. Ligi za zamani: chagua alama kisha BOOST.","New racing: steer through the correct checkpoint lane, use gas, brake and NITRO. Legacy leagues: match the symbol, then BOOST.");
             if(mode=="sprint")return Local("L ni LEFT, R ni RIGHT. Pumzika nguvu zikipungua.","Tap LEFT for L, RIGHT for R. Rest to regain stamina.");
             return Local("Zuia kwa BLOCK au kwepa kwa DODGE. Jibu kwa COUNTER.","BLOCK or DODGE, then strike with COUNTER.");
         }
@@ -79,10 +79,10 @@ namespace AkiliArena {
             Btn(body,"Jisajili",new Vector2(.51f,.845f),new Vector2(.95f,.975f),()=>AuthTab(true),registering);
             Strong(body,registering?Local("Akaunti mpya • 100 AC bure","New account • 100 AC free"):Local("Karibu tena","Welcome back"),28,White,new Vector2(.055f,.72f),new Vector2(.95f,.835f));
             if(registering){
-                nickname=Field(body,Local("Jina la mchezaji (2–24)","Player name (2–24)"),new Vector2(.05f,.595f),new Vector2(.95f,.71f));
+                nickname=Field(body,Local("Jina la mchezaji (2–24)","Player name (2–24)"),new Vector2(.05f,.625f),new Vector2(.95f,.73f));
                 nickname.characterLimit=24;
             }
-            float offset=registering?0:.085f;
+            float offset=registering?.05f:.085f;
             email=Field(body,Local("Barua pepe","Email address"),new Vector2(.05f,.455f+offset),new Vector2(.95f,.575f+offset),InputField.ContentType.EmailAddress);
             password=Field(body,Local("Nenosiri (angalau 12)","Password (12 or more)"),new Vector2(.05f,.315f+offset),new Vector2(.715f,.435f+offset),InputField.ContentType.Password);
             var reveal=Btn(body,Local("Onyesha","Show"),new Vector2(.72f,.315f+offset),new Vector2(.95f,.435f+offset),()=>{});
@@ -92,9 +92,10 @@ namespace AkiliArena {
                 password.inputType=show?InputField.InputType.Standard:InputField.InputType.Password;
                 password.ForceLabelUpdate();caption.text=show?Local("Ficha","Hide"):Local("Onyesha","Show");
             });
-            var submit=Btn(body,registering?Local("Fungua akaunti","Create account"):T("Ingia"),new Vector2(.05f,.145f),new Vector2(.95f,.285f),()=>AccessAccount(registering),true);
+            if(registering){inviteInput=Field(body,Local("Msimbo wa mwaliko (ikiwa unahitajika)","Invitation code (if required)"),new Vector2(.05f,.25f),new Vector2(.95f,.355f),InputField.ContentType.Password);inviteInput.characterLimit=40;}
+            var submit=Btn(body,registering?Local("Fungua akaunti","Create account"):T("Ingia"),new Vector2(.05f,registering?.105f:.145f),new Vector2(.95f,registering?.235f:.285f),()=>AccessAccount(registering),true);
             submitLabel=submit.GetComponentInChildren<Text>();
-            if(registering)Btn(body,Local("Faragha","Privacy"),new Vector2(.23f,.012f),new Vector2(.77f,.132f),()=>Application.OpenURL(ArenaConfig.Endpoint+"/privacy.html"));
+            if(registering)Btn(body,Local("Faragha","Privacy"),new Vector2(.23f,.012f),new Vector2(.77f,.095f),()=>Application.OpenURL(ArenaConfig.Endpoint+"/privacy.html"));
             else Btn(body,Local("Umesahau nenosiri?","Forgot password?"),new Vector2(.12f,.012f),new Vector2(.88f,.132f),OpenAccountCentre);
             status.color=new Color32(255,189,133,255);status.resizeTextForBestFit=true;status.resizeTextMaxSize=22;status.resizeTextMinSize=14;
         }
@@ -106,7 +107,7 @@ namespace AkiliArena {
             Strong(box,name,26,White,new Vector2(.05f,.385f),new Vector2(.98f,.525f));
             var line=Label(box,T(description).Replace("\n"," • "),17,Muted,new Vector2(.05f,.22f),new Vector2(.96f,.38f));
             line.resizeTextForBestFit=true;line.resizeTextMinSize=13;line.resizeTextMaxSize=17;
-            var join=Btn(box,Local("Jiunge  •  10 AC","Join  •  10 AC"),new Vector2(.045f,.04f),new Vector2(.955f,.222f),()=>Post("join",JsonUtility.ToJson(new Join{mode=mode})),true);
+            var join=Btn(box,Local("Jiunge  •  10 AC","Join  •  10 AC"),new Vector2(.045f,.04f),new Vector2(.955f,.222f),()=>{if(mode=="racing")OpenOnlineRace();else Post("join",JsonUtility.ToJson(new Join{mode=mode}));},true);
             join.GetComponent<Image>().color=tint;
         }
     }
