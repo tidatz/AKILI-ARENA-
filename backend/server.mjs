@@ -297,7 +297,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       const url=new URL(req.url,'http://arena.local'),path=url.pathname,method=req.method;
       if(path.startsWith('/api/')){
         if(method==='POST')safeOrigin(req);
-        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.4',setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled});
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.5',checkoutEnabled:Boolean(payments.enabled),setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled});
         if(path==='/api/register'&&method==='POST'){
           limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
           if(typeof d.name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name)||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
@@ -348,6 +348,13 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           limited('generate-recovery:'+id,5);const d=await body(req),c=db.prepare('SELECT * FROM credentials WHERE user_id=?').get(id);
           if(!c||!passwordValid(d.password)||!await passwordMatches(d.password,c.password)||auth(req)!==id||db.prepare('SELECT password FROM credentials WHERE user_id=?').get(id)?.password!==c.password)throw fail(400,'Invalid password.');
           const code=newCode(),expires=clock()+365*86400000;putRecovery(id,'offline',code,expires);return json(res,201,{code,expires});
+        }
+        if(path==='/api/account/profile'&&method==='GET'){
+          const id=auth(req);if(!id)throw fail(401,'Sign in first.');
+          limited('profile:'+id,60);
+          const account=db.prepare('SELECT email,role FROM credentials WHERE user_id=?').get(id);
+          if(!account)throw fail(401,'Sign in first.');
+          return json(res,200,{account,profile:publicUser(getUser(id)),verified:!!db.prepare('SELECT 1 FROM email_verified WHERE user_id=?').get(id)});
         }
         if(path==='/api/account/data'&&method==='GET'){
           const id=auth(req);if(!id)throw fail(401,'Sign in first.');limited('export:'+id,5);

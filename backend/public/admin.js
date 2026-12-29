@@ -1,5 +1,40 @@
 const $=id=>document.getElementById(id);
-async function api(path,data){const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data===undefined?undefined:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
+let recoveryEpoch=0;
+function hideRecovery(){
+ recoveryEpoch++;
+ $('adminCode').value='';
+ $('adminCodeBox').hidden=true;
+}
+$('hideAdminCode').onclick=hideRecovery;
+window.addEventListener?.('pagehide',hideRecovery);
+$('adminRecovery').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const form=e.target,button=form.querySelector('button');
+ button.disabled=true;
+ hideRecovery();
+ const current=recoveryEpoch;
+ try{
+  const result=await api('account/recovery/generate',Object.fromEntries(new FormData(form)));
+  if(current!==recoveryEpoch||$('dashboard').hidden)return;
+  $('adminCode').value=result.code;
+  $('adminCodeBox').hidden=false;
+  status('Hifadhi msimbo huu sasa kisha ufiche.');
+ }catch(err){status(err.message==='Invalid password.'?'Hakiki nenosiri lako la sasa.':err.message)}
+ finally{form.reset();button.disabled=false}
+});
+async function api(path,data){const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data===undefined?undefined:JSON.stringify(data)});if((r.status===401&&path.startsWith('account/'))||((r.status===401||r.status===403)&&path.startsWith('admin/')&&path!=='admin/setup')){
+  if(!$('dashboard').hidden){
+   $('dashboard').hidden=$('logout').hidden=true;
+   $('auth').hidden=false;
+   for(const id of ['metrics','players','leagues','orders','audit','deletions'])$(id).replaceChildren();
+   $('inviteCode').value='';$('inviteOutput').hidden=true;
+   $('moderation').reset();$('moderation').hidden=true;
+   $('passwordChange').reset();hideRecovery();$('adminRecovery').reset();
+   $('paymentHealth').textContent='';
+  }
+  throw new Error('Ingia tena kwa akaunti ya msimamizi.');
+ }
+ const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
 const status=t=>$('status').textContent=t;
 function renderRows(el,rows,keys){el.replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const k of keys){const td=document.createElement('td');td.textContent=String(row[k]??'');tr.append(td)}el.append(tr)}}
 function renderPlayers(players){
@@ -24,12 +59,12 @@ async function dashboard(){
 for(const [id,path] of [['login','login'],['setup','admin/setup']])$(id).addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const d=await api(path,Object.fromEntries(new FormData(e.target)));e.target.reset();if(id==='login'&&d.role!=='admin'){await api('logout',{});throw Error('Akaunti hii si admin.')}await dashboard()}catch(err){status(err.message)}finally{button.disabled=false}});
 $('league').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{d.friendly=d.friendly==='on';d.opens=new Date(d.opens).toISOString();d.closes=new Date(d.closes).toISOString();await api('admin/leagues',d);e.target.reset();await dashboard();status('Ligi imeundwa.')}catch(err){status(err.message)}});
 $('refresh').onclick=()=>dashboard().catch(e=>status(e.message));
-$('logout').onclick=async()=>{try{await api('logout',{});location.reload()}catch(e){status(e.message)}};
+$('logout').onclick=async()=>{hideRecovery();try{await api('logout',{});location.reload()}catch(e){status(e.message)}};
 $('invitePlayer').addEventListener('submit',async e=>{e.preventDefault();const form=e.target,button=form.querySelector('button');button.disabled=true;$('inviteOutput').hidden=true;$('inviteCode').value='';try{const d=await api('admin/invites',Object.fromEntries(new FormData(form)));$('inviteCode').value=d.code;$('inviteOutput').hidden=false;form.reset();status('Mwaliko umepatikana. Tuma kwa faragha.')}catch(err){status(err.message)}finally{button.disabled=false}});
 $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText($('inviteCode').value);status('Msimbo umenakiliwa.')}catch{$('inviteCode').select();status('Chagua na nakili msimbo.')}};
 $('moderationCancel').onclick=()=>{$('moderation').reset();$('moderation').hidden=true};
 $('moderation').addEventListener('submit',async e=>{e.preventDefault();const form=e.target,button=$('moderationConfirm');button.disabled=true;try{const d=Object.fromEntries(new FormData(form));d.suspend=d.suspend==='true';await api('admin/moderate',d);form.reset();form.hidden=true;await dashboard();status('Hali ya akaunti imebadilishwa.')}catch(error){status(error.message)}finally{button.disabled=false}});
-$('passwordChange').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('account/password',Object.fromEntries(new FormData(e.target)));e.target.reset();status('Password imebadilishwa. Session za zamani zimefungwa.')}catch(error){status(error.message)}finally{button.disabled=false}});
+$('passwordChange').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('account/password',Object.fromEntries(new FormData(e.target)));hideRecovery();e.target.reset();status('Password imebadilishwa. Session za zamani zimefungwa.')}catch(error){status(error.message)}finally{button.disabled=false}});
 api('health').then(s=>{
  $('inviteSection').hidden=s.registrationMode!=='invite';
  $('openSection').hidden=s.registrationMode!=='open';

@@ -88,3 +88,108 @@ test('Email adapter uses fixed provider endpoint without logging or returning se
  assert.equal(sent.url,'https://api.resend.com/emails');assert.equal(sent.options.redirect,'error');assert.equal(sent.options.headers.Authorization,'Bearer mock-sending-key');
  assert.deepEqual(JSON.parse(sent.options.body).to,['player@example.invalid']);
 });
+
+test('Mobile player opens home after signup and login, and only leaves a joined lobby',async()=>{
+ const a=await setup({registrationMode:'open',adminEmail});
+ try{
+  const form={name:'Amani',email:'amani+arena@example.invalid',password};
+  assert.equal((await a.call('register',{...form,email:adminEmail})).status,403);
+  const created=await a.call('register',form);
+  assert.equal(created.status,201);assert.equal(created.data.room,null);
+  assert.equal((await a.call('register',form)).status,409);
+  const logged=await a.call('login',{...form,name:''});
+  assert.equal(logged.status,200);assert.equal(logged.data.room,null);
+  const token=logged.data.token;assert.ok(token);
+  const state=async()=> (await a.call('state',undefined,token)).data;
+  assert.equal((await state()).room,null);
+  assert.equal((await a.call('leave',{roomId:'',waitingOnly:true},token)).status,409);
+  assert.equal((await state()).room,null);
+  const joined=await a.call('join',{mode:'racing'},token);
+  assert.equal(joined.status,200);assert.equal(joined.data.room.status,'waiting');
+  assert.ok(joined.data.room.id);
+  const left=await a.call('leave',{roomId:joined.data.room.id,waitingOnly:true},token);
+  assert.equal(left.status,200);assert.equal(left.data.room,null);
+  assert.equal((await state()).user.coins,created.data.user.coins);
+ }finally{await a.close()}
+});
+
+test('Player dashboard survives export limit and respects logout',async()=>{
+ const a=await setup({registrationMode:'open'});
+ try{
+  const {cookie}=await a.call('register',{email:'repeat@example.invalid',name:'Amani',password});
+  const get=path=>a.call(path,undefined,undefined,cookie);
+  for(let i=0;i<5;i++)assert.equal((await get('account/data')).status,200);
+  assert.equal((await get('account/data')).status,429);
+  for(let i=0;i<8;i++){
+   const profile=await get('account/profile');
+   assert.equal(profile.status,200);
+   assert.equal(profile.data.profile.name,'Amani');
+   assert.equal(profile.data.account.role,'player');
+   assert.deepEqual(Object.keys(profile.data).sort(),['account','profile','verified']);
+  }
+  await a.call('logout',{},undefined,cookie);
+  assert.equal((await get('account/profile')).status,401);
+ }finally{await a.close()}
+});
+test('Dashboard reads six panels, protects player records and clears expired admin session',async()=>{
+ const a=await setup({adminEmail,adminInvite,registrationMode:'open'});
+ try{
+  await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+  const admin=await a.call('login',{email:adminEmail,password});
+  assert.equal(admin.data.role,'admin');
+  const p=await a.call('register',{name:'Amani',email:'panels@example.invalid',password});
+  const read=(panel,cookie)=>a.call('admin/'+panel,undefined,undefined,cookie);
+  for(const panel of ['orders','metrics','leagues','players','audit','deletions']){
+   assert.equal((await read(panel,admin.cookie)).status,200,panel);
+   assert.equal((await read(panel,p.cookie)).status,403,panel);
+  }
+  assert.equal((await a.call('payments/packs',undefined,undefined,admin.cookie)).status,403);
+  await a.call('logout',{},undefined,admin.cookie);
+  assert.equal((await read('players',admin.cookie)).status,403);
+ }finally{await a.close()}
+});
+for(const [pack,amount,coins] of [['small',1000,100],['medium',2500,270],['large',5000,560]]){
+ test('Mobile money mock '+pack+' failed then completed with one credit and admin reconciliation',async()=>{
+  let calls=0;
+  const payments={enabled:true,deposit:async(id,value)=>{
+   calls++;
+   return {type:'deposit',method:'mobile',id:'qa-'+calls,customer_reference:id,currency:'TZS',amount:value,status:calls===1?'failed':'completed'};
+  }};
+  const a=await setup({payments,adminEmail,adminInvite,registrationMode:'open'});
+  try{
+   const admin=await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+   const p=await a.call('register',{name:'Amani',email:'coins@example.invalid',password});
+   const request={owner:p.data.user.id,pack,phone:'255712345678',expectedAmount:amount,expectedCoins:coins,requestId:randomUUID()};
+   const buy=(data)=>a.call('payments/start',data,p.data.token);
+   const balance=async()=> (await a.call('payments/packs',undefined,p.data.token)).data.balance;
+   assert.equal((await buy({...request,expectedAmount:amount+1})).status,409);
+   assert.equal(calls,0);
+   assert.equal((await buy(request)).data.status,'failed');
+   assert.equal(await balance(),100);
+   request.requestId=randomUUID();
+   const results=await Promise.all([buy(request),buy(request)]);
+   assert.equal(results[0].data.id,results[1].data.id);
+   assert.equal(calls,2);assert.equal(await balance(),100+coins);
+   const orders=await a.call('admin/orders',undefined,undefined,admin.cookie);
+   assert.deepEqual(orders.data.orders.map(o=>o.status).sort(),['completed','failed']);
+   assert.equal(orders.data.unresolved,0);
+  }finally{await a.close()}
+ });
+}
+
+test('Admin recovery is single-use and requires a fresh administrator login',async()=>{
+ const a=await setup({adminEmail,adminInvite,registrationMode:'open',payments:{enabled:false}});
+ try{
+  assert.equal((await a.call('health')).data.checkoutEnabled,false);
+  const admin=await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+  const r=await a.call('account/recovery/generate',{password},undefined,admin.cookie);
+  assert.equal(r.status,201);
+  const payload={code:r.data.code,email:adminEmail,newPassword:nextPassword};
+  assert.equal((await a.call('account/recovery/redeem',payload)).status,200);
+  assert.equal((await a.call('account/recovery/redeem',payload)).status,400);
+  assert.equal((await a.call('admin/metrics',undefined,undefined,admin.cookie)).status,403);
+  const fresh=await a.call('login',{email:adminEmail,password:nextPassword});
+  assert.equal(fresh.data.role,'admin');
+  assert.equal((await a.call('admin/metrics',undefined,undefined,fresh.cookie)).status,200);
+ }finally{await a.close()}
+});

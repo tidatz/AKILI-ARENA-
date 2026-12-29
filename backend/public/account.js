@@ -2,6 +2,10 @@ const $=id=>document.getElementById(id);
 const message=t=>$('status').textContent=t;
 async function api(path,data){
  let response;try{response=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(25000):undefined});}catch{throw new Error("Hakiki mtandao. Kama ulijisajili, jaribu kuingia kabla ya kurudia.")}
+ if(response.status===401&&profileId&&path!=='login'){
+  loggedOut();message('Muda wa kuingia umeisha. Ingia tena na uhakiki salio kabla ya kutuma ombi jipya.');
+  throw new Error('Ingia tena na uhakiki salio kabla ya kutuma ombi jipya.');
+ }
  if(response.status===429)throw new Error('Subiri dakika moja kisha ujaribu tena.');
  if(response.status>=500)throw new Error('Huduma haipatikani kwa sasa. Jaribu baadaye.');
  const result=await response.json();if(!response.ok)throw new Error(result.error||'Request failed');return result;
@@ -11,15 +15,20 @@ function loggedOut(){viewEpoch++;profileId='';resetWallet();$('displayName').tex
 let profileId='',viewEpoch=0;
 async function dashboard(){
  const epoch=++viewEpoch;
- const d=await api('account/data');
+ const d=await api('account/profile');
  if(epoch!==viewEpoch)return;
  if(d.account.role==='admin'){location.replace('/');return}
  profileId=d.profile.id;
  $('access').hidden=true;$('manage').hidden=false;$('logout').hidden=false;$('displayName').textContent=d.profile.name;$('summary').textContent=d.account.email+' • '+(d.verified?'Email imethibitishwa':'Email haijathibitishwa');resetWallet();$('playTip').hidden=$('deleteSection').hidden=d.account.role!=='player';if(d.account.role==='player')loadWallet()}
-function bind(id,fn){$(id).addEventListener('submit',async e=>{e.preventDefault();const form=e.target,b=form.querySelector('button');b.disabled=true;try{await fn(Object.fromEntries(new FormData(form)));form.reset()}catch(error){message(({'Invalid email or password.':'Hakiki email na nenosiri. Mchezaji mpya? Chagua Jisajili.','Account already exists.':'Email hii imesajiliwa. Chagua Ingia.','Name, email and password (12–128 characters) required.':'Jina lianze kwa herufi. Hakiki email na nenosiri la angalau herufi 12.'})[error.message]||error.message)}finally{for(const field of form.querySelectorAll('input[type=password]'))field.value='';b.disabled=false}})}
+function bind(id,fn){$(id).addEventListener('submit',async e=>{e.preventDefault();const form=e.target,b=form.querySelector('button');b.disabled=true;try{await fn(Object.fromEntries(new FormData(form)));form.reset()}catch(error){
+ if(id==='register'&&error.message==='Account already exists.'){
+  tab(false);
+  $('login').elements.email.value=form.elements.email.value.trim();
+ }
+ message(({'Invalid or expired recovery code.':'Msimbo si sahihi au muda wake umeisha.','Invalid password.':'Hakiki nenosiri lako la sasa.','Use the secure admin setup page.':'Email hii ni ya admin. Tumia akaunti tofauti ya mchezaji.','Invalid email or password.':'Hakiki email na nenosiri. Mchezaji mpya? Chagua Jisajili.','Account already exists.':'Email hii imesajiliwa. Chagua Ingia.','Name, email and password (12–128 characters) required.':'Jina lianze kwa herufi. Hakiki email na nenosiri la angalau herufi 12.'})[error.message]||error.message)}finally{for(const field of form.querySelectorAll('input[type=password]'))field.value='';b.disabled=false}})}
 bind('login',async d=>{await api('login',{...d,email:d.email.trim()});await dashboard();message('Umeingia.')});
 bind('emailRecovery',async d=>{await api('account/recovery/request',d);message('Msimbo umeombwa ikiwa barua pepe imethibitishwa na huduma inapatikana.')});
-bind('redeem',async d=>{await api('account/recovery/redeem',d);loggedOut();message('Ingia kwa nenosiri lako jipya.')});
+bind('redeem',async d=>{await api('account/recovery/redeem',{...d,code:d.code.trim()});loggedOut();tab(false);$('recoveryPanel').open=false;$('login').elements.email.value=d.email.trim();message('Ingia kwa nenosiri lako jipya.')});
 bind('password',async d=>{await api('account/password',d);wipeCode();message('Umebadili nenosiri. Tengeneza msimbo mpya wa kurejesha akaunti.')});
 bind('generate',async d=>{wipeCode();const r=await api('account/recovery/generate',d);$('recoveryCode').value=r.code;$('recoveryResult').hidden=false;message('Hifadhi msimbo wako kwa siri sasa.')});
 bind('deleteAccount',async d=>{const result=await api('account/delete',d);loggedOut();message(result.deleted?'Akaunti yako imefutwa.':'Akaunti yako imezuiwa kwa uhakiki wa malipo kabla ya kufutwa. Wasiliana na TIDA Academy.')});
@@ -38,6 +47,7 @@ $('signInTab').onclick=()=>tab(false);
 $('signUpTab').onclick=()=>tab(true);
 api('health').then(h=>{
  $('emailRecovery').hidden=!h.emailRecovery;
+ if(location.hash==='#recover')$('recoveryPanel').open=true;
  if(h.registrationMode==='open'){
   $('tabs').hidden=false;
   tab(location.hash==='#register');
@@ -108,7 +118,7 @@ async function loadWallet(check=false){
   $('pack').replaceChildren(...packs.map(p=>new Option(label(p),p.id)));
   $('purchase').hidden=false;
   payMessage('Chagua kifurushi cha AC.');
- }catch{payMessage('Hali haijathibitishwa. Usilipe tena. Hakiki salio baada ya muda.')}
+ }catch{if(current===generation)payMessage('Hali haijathibitishwa. Usilipe tena. Hakiki salio baada ya muda.')}
  finally{if(current===generation)$('refreshPay').disabled=false}
 }
 $('refreshPay').onclick=()=>loadWallet(true);
@@ -118,6 +128,7 @@ $('purchase').onsubmit=e=>{
  if(!/^255[67]\d{8}$/.test(phone))return payMessage('Hakiki namba ya Tanzania inayoanza na 06 au 07.');
  const p=packs.find(x=>x.id===$('pack').value);
  if(!p||pending)return;
+ if(!window.crypto?.randomUUID)return payMessage('Tumia kivinjari cha kisasa chenye HTTPS. Hakuna ombi lililotumwa.');
  draft={owner:profileId,pack:p.id,phone,requestId:crypto.randomUUID(),expectedAmount:p.amount,expectedCoins:p.coins};
  $('quote').textContent=label(p)+' • +'+phone+' • Malipo ya mara moja';
  $('purchase').hidden=$('refreshPay').hidden=true;

@@ -1,0 +1,75 @@
+// Execute the web controllers against a local HTTP server, with lightweight DOM stand-ins.
+// This checks events and view state, not real browser layout or device input.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {randomUUID} from 'node:crypto';
+import {createArena} from '../server.mjs';
+
+async function page(name,run){
+ const adminEmail='qa-admin@example.invalid',adminInvite=randomUUID(),password=randomUUID();
+ let charges=0;
+ const payments={enabled:true,deposit:async(id,amount)=>{
+  charges++;return {id:'payment-qa',type:'deposit',currency:'TZS',method:'mobile',status:'completed',customer_reference:id,amount};
+ }};
+ const app=createArena({dbPath:':memory:',adminEmail,adminInvite,registrationMode:'open',payments});
+ await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
+ try{
+  const base='http://127.0.0.1:'+app.server.address().port;
+  const html=readFileSync(new URL('../public/'+name+'.html',import.meta.url),'utf8');
+  function node(){return {elements:{email:{value:''}},children:[],value:'',hidden:false,
+   setAttribute(k,v){this[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},
+   reset(){},querySelector:()=>({}),querySelectorAll:()=>[],addEventListener(k,fn){this['on'+k]=fn}}}
+  const nodes=Object.fromEntries([...html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)].map(m=>[m[1],{...node(),hidden:m[0].includes(' hidden')}]));
+  const get=id=>{assert.ok(nodes[id],id);return nodes[id]};
+  let cookie='',pending=0;
+  async function localFetch(path,options){
+   assert.ok(path.startsWith('/api/'));pending++;
+   try{
+    const res=await fetch(base+path,{...options,headers:{...options.headers,cookie}});
+    cookie=res.headers.get('set-cookie')?.split(';')[0]??cookie;
+    return res;
+   }finally{pending--}
+  }
+  const context=vm.createContext({fetch:localFetch,window:{crypto},crypto,AbortSignal,location:{hash:''},document:{getElementById:get,createElement:node},Option:class{},FormData:class{constructor(form){return Object.entries(form.fields)}}});
+  vm.runInContext(readFileSync(new URL('../public/'+name+'.js',import.meta.url),'utf8'),context);
+  async function drain(){for(let i=0;i<150;i++){await new Promise(r=>setTimeout(r,10));if(!pending)return}assert.fail('View did not settle')}
+  async function submit(id,fields){
+   const el=get(id);el.fields=fields;el.elements.email.value=fields.email;
+   await el.onsubmit({preventDefault(){},target:el});await drain();
+  }
+  await drain();await run({get,submit,drain,password,adminEmail,adminInvite,charges:()=>charges,expire:()=>{cookie=''}});
+ }finally{await new Promise(r=>{app.server.once('close',r);app.close()})}
+}
+test('Player UI logic: register, review, edit, confirm once, logout and duplicate registration',()=>page('account',async({get,submit,password,charges})=>{
+ const form={email:'player@example.invalid',password,name:'Amani'};
+ await submit('register',form);assert.equal(get('balance').textContent,'100 AC');
+ get('phone').value='0712345678';get('pack').value='medium';
+ get('purchase').onsubmit({preventDefault(){}});assert.equal(get('review').hidden,false);
+ get('editPay').onclick();assert.equal(charges(),0);
+ get('purchase').onsubmit({preventDefault(){}});
+ await Promise.all([get('confirmPay').onclick(),get('confirmPay').onclick()]);
+ assert.equal(charges(),1);assert.equal(get('balance').textContent,'370 AC');
+ await get('logout').onclick();assert.equal(get('balance').textContent,'');
+ await submit('register',form);assert.equal(get('login').hidden,false);
+ assert.equal(get('login').elements.email.value,form.email);
+ await submit('login',form);assert.equal(get('balance').textContent,'370 AC');
+}));
+test('Admin UI logic: setup, dashboard, expired session clears private panels',()=>page('admin',async({get,submit,password,adminEmail,adminInvite,expire})=>{
+ await submit('setup',{email:adminEmail,invite:adminInvite,password});
+ assert.equal(get('dashboard').hidden,false);assert.equal(get('metrics').children.length,6);
+ expire();await get('refresh').onclick();
+ assert.equal(get('dashboard').hidden,true);assert.equal(get('metrics').children.length,0);
+ assert.equal(get('auth').hidden,false);
+}));
+
+test('Admin can save a recovery code from the dashboard and hide it',()=>page('admin',async({get,submit,password,adminEmail,adminInvite})=>{
+ await submit('setup',{email:adminEmail,invite:adminInvite,password});
+ await submit('adminRecovery',{password});
+ assert.equal(get('adminCodeBox').hidden,false);
+ assert.match(get('adminCode').value,/^[a-f0-9]{48}$/);
+ get('hideAdminCode').onclick();
+ assert.equal(get('adminCode').value,'');
+ assert.equal(get('adminCodeBox').hidden,true);
+}));
