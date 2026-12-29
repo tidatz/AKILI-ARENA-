@@ -22,11 +22,11 @@ namespace AkiliArena.Editor {
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
             PlayerSettings.companyName="TIDA Academy";PlayerSettings.productName="AKILI ARENA";
             bool release=Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1";
-            PlayerSettings.bundleVersion="1.0.0-rc.4";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+            PlayerSettings.bundleVersion="1.0.0-rc.5";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.tidaacademy.akiliarena");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS,"com.tidaacademy.akiliarena");
-            PlayerSettings.Android.bundleVersionCode=9;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.Android.bundleVersionCode=10;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.insecureHttpOption=InsecureHttpOption.NotAllowed;
@@ -78,9 +78,11 @@ namespace AkiliArena.Editor {
                     session.Advance(.05f);
                     if(r.status!="active")continue;
                     if(mode=="racing"){
-                        var g=r.challenge;
-                        session.Press("gate",Array.IndexOf(g.choices,g.target));
-                        session.Press("boost");
+                        var drive=session.Drive;var car=drive.Cars[0];
+                        int next=Math.Min(car.Passed,ArcadeRaceDrive.GateCount-1);
+                        float target=ArcadeRaceDrive.Lane(drive.Gates[next].Target);
+                        drive.Throttle=1;drive.Steering=ArcadeRaceDrive.Clamp((target-car.Offset)*.75f-car.LateralSpeed*.18f,-1,1);
+                        if(car.Focus>=100)session.Press("boost");
                     }else if(mode=="sprint")session.Press(r.pattern[self.stepIndex%r.pattern.Length]);
                     else if(tick%12==0)session.Press("attack");
                 }

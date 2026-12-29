@@ -1,5 +1,29 @@
 const $=id=>document.getElementById(id);
-let recoveryEpoch=0;
+let recoveryEpoch=0,dashboardEpoch=0;
+const panelPaths={tickets:'operations',players:'players',leagues:'leagues',orders:'orders',deletions:'deletions',audit:'audit'};
+const offsets=Object.fromEntries(Object.keys(panelPaths).map(k=>[k,0]));
+const pageSize=25;
+function panelUrl(key){return 'admin/'+panelPaths[key]+'?limit='+pageSize+'&offset='+offsets[key]}
+function showPage(key,data){
+ const p=data.page;if(!p)return;
+ $(key+'Page').textContent='Ukurasa '+(Math.floor(p.offset/p.limit)+1);
+ $(key+'Prev').disabled=p.offset===0;
+ $(key+'Next').disabled=!p.hasNext||p.offset+p.limit>100000;
+}
+function resetPages(){
+ for(const key of Object.keys(panelPaths)){
+  offsets[key]=0;$(key+'Page').textContent='Ukurasa 1';$(key+'Prev').disabled=$(key+'Next').disabled=true;
+ }
+}
+function movePage(key,step){
+ offsets[key]=Math.max(0,Math.min(100000,offsets[key]+step*pageSize));
+ $(key+'Prev').disabled=$(key+'Next').disabled=true;
+ return dashboard().catch(e=>status(e.message));
+}
+for(const key of Object.keys(panelPaths)){
+ $(key+'Prev').onclick=()=>movePage(key,-1);
+ $(key+'Next').onclick=()=>movePage(key,1);
+}
 function hideRecovery(){
  recoveryEpoch++;
  $('adminCode').value='';
@@ -23,6 +47,7 @@ $('adminRecovery').addEventListener('submit',async e=>{
  finally{form.reset();button.disabled=false}
 });
 async function api(path,data){const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:data===undefined?undefined:JSON.stringify(data)});if((r.status===401&&path.startsWith('account/'))||((r.status===401||r.status===403)&&path.startsWith('admin/')&&path!=='admin/setup')){
+  dashboardEpoch++;resetPages();
   if(!$('dashboard').hidden){
    $('dashboard').hidden=$('logout').hidden=true;
    $('auth').hidden=false;
@@ -42,14 +67,17 @@ function renderPlayers(players){
  for(const p of players){
    const tr=document.createElement('tr');
    for(const k of ['name','coins','xp','lp','status']){const td=document.createElement('td');td.textContent=String(p[k]??'');tr.append(td)}
-   const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.textContent=p.status==='suspended'?'Rejesha':'Simamisha';btn.onclick=()=>{
+   const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';if(p.status==='deletion_review'){td.textContent='Inasubiri mapitio ya kufuta';tr.append(td);$('players').append(tr);continue;}btn.textContent=p.status==='suspended'?'Rejesha':'Simamisha';btn.onclick=()=>{
      const form=$('moderation');form.reset();form.elements.id.value=p.id;form.elements.suspend.value=String(p.status!=='suspended');$('moderationTitle').textContent=btn.textContent+' '+p.name;
      $('moderationConfirm').textContent=btn.textContent;form.hidden=false;form.scrollIntoView({behavior:'smooth',block:'center'});form.elements.reason.focus();
    };td.append(btn);tr.append(td);$('players').append(tr);
  }
 }
 async function dashboard(){
- const [m,p,o,l,a,d,ops]=await Promise.all([api('admin/metrics'),api('admin/players'),api('admin/orders'),api('admin/leagues'),api('admin/audit'),api('admin/deletions'),api('admin/operations')]);
+ const epoch=++dashboardEpoch;
+ const [m,p,o,l,a,d,ops]=await Promise.all([api('admin/metrics'),api(panelUrl('players')),api(panelUrl('orders')),api(panelUrl('leagues')),api(panelUrl('audit')),api(panelUrl('deletions')),api(panelUrl('tickets'))]);
+ if(epoch!==dashboardEpoch)return;
+ for(const [k,data] of Object.entries({players:p,orders:o,leagues:l,audit:a,deletions:d,tickets:ops}))showPage(k,data);
  $('ops').textContent=ops.audience.players+' wachezaji katika mechi zilizokamilika • '+ops.audience.repeatPlayers+' wamecheza zaidi ya mara moja. '+ops.games.map(g=>g.mode+' '+g.games).join(' • ');
  $('delays').textContent=ops.delayed+' maombi ya malipo yanasubiri kwa dakika 15 au zaidi.';
  $('tickets').replaceChildren();
@@ -77,9 +105,9 @@ async function dashboard(){
  renderRows($('leagues'),l.events.map(e=>({...e,kind:e.friendly?'Friendly':'Ranked',opens:new Date(e.opens).toLocaleString(),closes:new Date(e.closes).toLocaleString()})),['title','mode','kind','opens','closes']);renderPlayers(p.players);renderRows($('deletions'),d.requests.map(r=>({...r,created:new Date(r.created).toLocaleString()})),['name','user_id','created','status']);renderRows($('audit'),a.events.map(e=>({...e,created:new Date(e.created).toLocaleString()})),['action','actor','detail','created']);renderRows($('orders'),o.orders,['id','amount','coins','status']);status('')
 }
 for(const [id,path] of [['login','login'],['setup','admin/setup']])$(id).addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const d=await api(path,Object.fromEntries(new FormData(e.target)));e.target.reset();if(id==='login'&&d.role!=='admin'){await api('logout',{});throw Error('Akaunti hii si admin.')}await dashboard()}catch(err){status(err.message)}finally{button.disabled=false}});
-$('league').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{d.friendly=d.friendly==='on';d.opens=new Date(d.opens).toISOString();d.closes=new Date(d.closes).toISOString();await api('admin/leagues',d);e.target.reset();await dashboard();status('Ligi imeundwa.')}catch(err){status(err.message)}});
+$('league').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),button=e.target.querySelector('button');button.disabled=true;try{d.friendly=d.friendly==='on';d.opens=new Date(d.opens).toISOString();d.closes=new Date(d.closes).toISOString();await api('admin/leagues',d);e.target.reset();await dashboard();status('Ligi imehifadhiwa.')}catch(err){status(err.message)}finally{button.disabled=false}});
 $('refresh').onclick=()=>dashboard().catch(e=>status(e.message));
-$('logout').onclick=async()=>{hideRecovery();try{await api('logout',{});location.reload()}catch(e){status(e.message)}};
+$('logout').onclick=async()=>{dashboardEpoch++;resetPages();hideRecovery();try{await api('logout',{});location.reload()}catch(e){status(e.message)}};
 $('invitePlayer').addEventListener('submit',async e=>{e.preventDefault();const form=e.target,button=form.querySelector('button');button.disabled=true;$('inviteOutput').hidden=true;$('inviteCode').value='';try{const d=await api('admin/invites',Object.fromEntries(new FormData(form)));$('inviteCode').value=d.code;$('inviteOutput').hidden=false;form.reset();status('Mwaliko umepatikana. Tuma kwa faragha.')}catch(err){status(err.message)}finally{button.disabled=false}});
 $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText($('inviteCode').value);status('Msimbo umenakiliwa.')}catch{$('inviteCode').select();status('Chagua na nakili msimbo.')}};
 $('moderationCancel').onclick=()=>{$('moderation').reset();$('moderation').hidden=true};

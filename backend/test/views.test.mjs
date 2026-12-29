@@ -39,7 +39,7 @@ async function page(name,run){
    const el=get(id);el.fields=fields;el.elements.email.value=fields.email;
    await el.onsubmit({preventDefault(){},target:el});await drain();
   }
-  await drain();await run({get,submit,drain,password,adminEmail,adminInvite,charges:()=>charges,expire:()=>{cookie=''}});
+  await drain();await run({get,submit,drain,password,adminEmail,adminInvite,db:app.db,charges:()=>charges,expire:()=>{cookie=''}});
  }finally{await new Promise(r=>{app.server.once('close',r);app.close()})}
 }
 test('Player UI logic: register, review, edit, confirm once, logout and duplicate registration',()=>page('account',async({get,submit,password,charges})=>{
@@ -81,4 +81,19 @@ test('Player files a game ticket, refreshes, and clears the case on logout',()=>
  assert.match(get('helpList').children[0].textContent,/Mechi.*Imepokelewa/);
  await get('logout').onclick();
  assert.equal(get('helpList').children.length,0);
+}));
+test('Admin audit navigation exposes older records and clears on loss of authentication',()=>page('admin',async({get,submit,password,adminEmail,adminInvite,db,expire})=>{
+ await submit('setup',{email:adminEmail,invite:adminInvite,password});
+ const actor=db.prepare("SELECT user_id FROM credentials WHERE role='admin'").get().user_id;
+ const insert=db.prepare('INSERT INTO audit VALUES(?,?,?,?,?,?)'),now=Date.now()+10000;
+ for(let i=0;i<27;i++)insert.run('view-'+String(i).padStart(2,'0'),actor,'fixture-'+i,'synthetic','Synthetic audit',now);
+ await get('refresh').onclick();
+ assert.equal(get('auditPage').textContent,'Ukurasa 1');assert.equal(get('audit').children.length,25);
+ assert.equal(get('auditNext').disabled,false);assert.equal(get('auditPrev').disabled,true);
+ await get('auditNext').onclick();
+ assert.equal(get('auditPage').textContent,'Ukurasa 2');assert.equal(get('audit').children[0].children[0].textContent,'fixture-25');
+ assert.equal(get('auditNext').disabled,true);assert.equal(get('auditPrev').disabled,false);
+ await get('auditPrev').onclick();assert.equal(get('auditPage').textContent,'Ukurasa 1');
+ expire();await get('refresh').onclick();
+ assert.equal(get('audit').children.length,0);assert.equal(get('auditNext').disabled,true);assert.equal(get('auditPrev').disabled,true);
 }));

@@ -64,6 +64,11 @@ test('Deletion request with existing financial record blocks account and queues 
  const result=await a.call('account/delete',{password,confirmation:'DELETE'},p.data.token);assert.equal(result.status,202);assert.equal(result.data.review,true);
  assert.equal((await a.call('state',undefined,p.data.token)).status,401);assert.equal((await a.call('admin/deletions',undefined,undefined,admin.cookie)).data.requests[0].user_id,id);
  assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM orders WHERE user_id=?').get(id).n,1);
+ const players=await a.call('admin/players',undefined,undefined,admin.cookie);
+ assert.equal(players.data.players.find(x=>x.id===id).status,'deletion_review');
+ assert.equal((await a.call('admin/moderate',{id,suspend:false,reason:'testing review safety'},undefined,admin.cookie)).status,409);
+ assert.equal((await a.call('state',undefined,p.data.token)).status,401);
+ assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM orders WHERE user_id=?').get(id).n,1);
  }finally{await a.close()}
 });
 test('Friendly institution event has free entry, no wallet or global rank change, but event standings',async()=>{
@@ -191,5 +196,77 @@ test('Admin recovery is single-use and requires a fresh administrator login',asy
   const fresh=await a.call('login',{email:adminEmail,password:nextPassword});
   assert.equal(fresh.data.role,'admin');
   assert.equal((await a.call('admin/metrics',undefined,undefined,fresh.cookie)).status,200);
+ }finally{await a.close()}
+});
+
+test('Duplicate league schedule is idempotent and audited exactly once',async()=>{
+ const a=await setup({adminEmail,adminInvite});try{
+ const admin=await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+ const form={title:'Synthetic same event',mode:'sprint',friendly:true,opens:new Date(Date.now()+1000).toISOString(),closes:new Date(Date.now()+60000).toISOString()};
+ const first=await a.call('admin/leagues',form,undefined,admin.cookie);
+ const second=await a.call('admin/leagues',form,undefined,admin.cookie);
+ assert.equal(first.status,201);assert.equal(second.status,200);assert.equal(first.data.id,second.data.id);
+ const ranked=await a.call('admin/leagues',{...form,friendly:false},undefined,admin.cookie);
+ assert.equal(ranked.status,201);assert.notEqual(ranked.data.id,first.data.id);
+ assert.equal(a.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action='create-league' AND target=?").get(first.data.id).n,1);
+ }finally{await a.close()}
+});
+
+test('Per-account login rate limit expires without changing credentials',async()=>{
+ let now=Date.now();
+ const a=await setup({clock:()=>now});try{
+ const email='throttle@example.invalid';
+ await a.call('register',{name:'Throttle Player',email,password});
+ for(let i=0;i<8;i++)assert.equal((await a.call('login',{email,password:'incorrect-password-123'})).status,401);
+ assert.equal((await a.call('login',{email,password})).status,429);
+ now+=61000;
+ assert.equal((await a.call('login',{email,password})).status,200);
+ }finally{await a.close()}
+});
+
+test('Daily reward reset reports next UTC midnight without changing wallet policy',async()=>{
+ let now=Date.parse('2026-12-29T23:59:59Z');
+ const a=await setup({clock:()=>now});try{
+ const created=await a.call('register',{name:'Daily Test',email:'daily@example.invalid',password});
+ assert.equal(created.data.dailyResetAt,Date.parse('2026-12-30T00:00:00Z'));
+ const token=created.data.token;
+ assert.equal((await a.call('daily',{},token)).data.user.coins,120);
+ assert.equal((await a.call('daily',{},token)).data.user.coins,120);
+ now+=2000;
+ const state=await a.call('state',undefined,token);assert.equal(state.data.dailyClaimed,false);assert.equal(state.data.dailyResetAt,Date.parse('2026-12-31T00:00:00Z'));
+ assert.equal((await a.call('daily',{},token)).data.user.coins,140);
+ }finally{await a.close()}
+});
+
+test('Admin pages are bounded, consistently ordered, readonly and protected',async()=>{
+ const a=await setup({adminEmail,adminInvite,registrationMode:'open'});try{
+  const admin=await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+  const p=await a.call('register',{name:'Pagination Player',email:'page@example.invalid',password});
+  const actor=a.app.db.prepare("SELECT user_id FROM credentials WHERE role='admin'").get().user_id,owner=p.data.user.id,now=Date.now()+10000;
+  const insert=a.app.db.prepare('INSERT INTO audit VALUES(?,?,?,?,?,?)');
+  for(let i=0;i<7;i++)insert.run('page-'+i,actor,'fixture','target-'+i,'Synthetic audit',now);
+  for(let i=0;i<5;i++)a.app.db.prepare('INSERT INTO orders VALUES(?,?,?,?,?,?,?,?)').run('page-order-'+i,owner,1000,100,'TZS',null,'failed',now);
+  const get=path=>a.call('admin/'+path,undefined,undefined,admin.cookie);
+  const first=await get('audit?limit=3&offset=0'),second=await get('audit?limit=3&offset=3');
+  assert.equal(first.status,200);assert.deepEqual(first.data.page,{offset:0,limit:3,hasNext:true});
+  assert.deepEqual(first.data.events.map(e=>e.target),['target-0','target-1','target-2']);
+  assert.deepEqual(second.data.events.map(e=>e.target),['target-3','target-4','target-5']);
+  const tail=await get('audit?limit=3&offset=6');
+  assert.equal(tail.data.events[0].target,'target-6');assert.equal(tail.data.page.hasNext,false);
+  const orders=await get('orders?limit=2&offset=2');
+  assert.deepEqual(orders.data.orders.map(e=>e.id),['page-order-2','page-order-3']);
+  assert.equal(orders.data.page.hasNext,true);
+  for(const endpoint of ['players','orders','leagues','deletions','operations','audit']){
+   const response=await get(endpoint+'?limit=2&offset=0');assert.equal(response.status,200,endpoint);
+   assert.equal(response.data.page.limit,2);
+   assert.equal((await get(endpoint+'?limit=0')).status,400);
+   assert.equal((await get(endpoint+'?offset=-1')).status,400);
+   assert.equal((await a.call('admin/'+endpoint+'?limit=2',undefined,p.data.token)).status,403);
+  }
+  assert.equal((await get('audit?limit=201')).status,400);
+  assert.equal((await get('audit?limit=2&limit=3')).status,400);
+  assert.equal((await get('audit?offset=100001')).status,400);
+  assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM orders').get().n,5);
+  assert.equal(a.app.db.prepare('SELECT coins FROM users WHERE id=?').get(owner).coins,100);
  }finally{await a.close()}
 });

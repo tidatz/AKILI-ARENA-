@@ -39,8 +39,8 @@ $('helpForm').addEventListener('submit',async e=>{
  }catch(err){if(epoch===viewEpoch)$('helpStatus').textContent=err.message}
  finally{b.disabled=false}
 });
-function loggedOut(){$('helpList').replaceChildren();$('helpStatus').textContent='';$('helpForm').reset();viewEpoch++;profileId='';resetWallet();$('displayName').textContent=$('summary').textContent='';wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true}
-let profileId='',viewEpoch=0;
+function loggedOut(){$('helpList').replaceChildren();$('helpStatus').textContent='';$('helpForm').reset();viewEpoch++;profileId='';registrationId='';$('verifyRegistration').reset();$('verifyRegistration').hidden=true;resetWallet();$('displayName').textContent=$('summary').textContent='';wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true}
+let profileId='',viewEpoch=0,registrationId='',registrationMode='',accessBusy=false;
 async function dashboard(){
  const epoch=++viewEpoch;
  const d=await api('account/profile');
@@ -54,7 +54,7 @@ function bind(id,fn){$(id).addEventListener('submit',async e=>{e.preventDefault(
   $('login').elements.email.value=form.elements.email.value.trim();
  }
  message(({'Invalid or expired recovery code.':'Msimbo si sahihi au muda wake umeisha.','Invalid password.':'Hakiki nenosiri lako la sasa.','Use the secure admin setup page.':'Email hii ni ya admin. Tumia akaunti tofauti ya mchezaji.','Invalid email or password.':'Hakiki email na nenosiri. Mchezaji mpya? Chagua Jisajili.','Account already exists.':'Email hii imesajiliwa. Chagua Ingia.','Name, email and password (12–128 characters) required.':'Jina lianze kwa herufi. Hakiki email na nenosiri la angalau herufi 12.'})[error.message]||error.message)}finally{for(const field of form.querySelectorAll('input[type=password]'))field.value='';b.disabled=false}})}
-bind('login',async d=>{await api('login',{...d,email:d.email.trim()});await dashboard();message('Umeingia.')});
+bind('login',d=>runAccess(async()=>{await api('login',{...d,email:d.email.trim()});await dashboard();message('Umeingia.')}));
 bind('emailRecovery',async d=>{await api('account/recovery/request',d);message('Msimbo umeombwa ikiwa barua pepe imethibitishwa na huduma inapatikana.')});
 bind('redeem',async d=>{await api('account/recovery/redeem',{...d,code:d.code.trim()});loggedOut();tab(false);$('recoveryPanel').open=false;$('login').elements.email.value=d.email.trim();message('Ingia kwa nenosiri lako jipya.')});
 bind('password',async d=>{await api('account/password',d);wipeCode();message('Umebadili nenosiri. Tengeneza msimbo mpya wa kurejesha akaunti.')});
@@ -65,6 +65,8 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('recoveryC
 $('hideCode').onclick=wipeCode;
 $('download').onclick=async()=>{try{const d=await api('account/data'),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='akili-arena-account-data.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){message(e.message)}};
 function tab(create){
+ if(accessBusy)return;
+ registrationId='';$('verifyRegistration').reset();$('verifyRegistration').hidden=true;
  $('register').hidden=!create;
  $('login').hidden=create;
  $('signUpTab').setAttribute('aria-pressed',String(create));
@@ -76,16 +78,36 @@ $('signUpTab').onclick=()=>tab(true);
 api('health').then(h=>{
  $('emailRecovery').hidden=!h.emailRecovery;
  if(location.hash==='#recover')$('recoveryPanel').open=true;
- if(h.registrationMode==='open'){
+ registrationMode=h.registrationMode;
+ if(['open','verified','invite'].includes(registrationMode)){
   $('tabs').hidden=false;
+  const invite=registrationMode==='invite';$('inviteField').hidden=!invite;$('inviteCode').disabled=!invite;$('inviteCode').required=invite;
   tab(location.hash==='#register');
  }
 }).catch(()=>message('Imeshindikana kuunganisha seva. Hakiki mtandao na upakie ukurasa upya.'));
-bind('register',async d=>{
- await api('register',{name:d.name.trim(),email:d.email.trim(),password:d.password});
- await dashboard();
- message('Umesajiliwa. Fungua AKILI ARENA kwenye simu na uchague Ingia kwa email na nenosiri lako.');
-});
+async function runAccess(fn){
+ if(accessBusy)throw Error('Subiri ombi la sasa limalizike.');
+ accessBusy=true;viewEpoch++;
+ for(const id of ['signInTab','signUpTab','restartRegistration'])$(id).disabled=true;
+ try{await fn()}finally{accessBusy=false;for(const id of ['signInTab','signUpTab','restartRegistration'])$(id).disabled=false}
+}
+function signupComplete(){registrationId='';$('verifyRegistration').hidden=true;message('Umesajiliwa. Fungua AKILI ARENA kwenye simu na uchague Ingia kwa email na nenosiri lako.');}
+bind('register',d=>runAccess(async()=>{
+ const result=await api('register',{name:d.name.trim(),email:d.email.trim(),password:d.password,...(registrationMode==='invite'?{invite:d.invite.trim()}:{})});
+ if(result.verificationRequired===true){
+  if(typeof result.registrationId!=='string'||!result.registrationId)throw Error('Ombi la uthibitishaji halijathibitishwa.');
+  registrationId=result.registrationId;$('register').hidden=true;$('login').hidden=true;$('verifyRegistration').hidden=false;
+  message('Weka msimbo uliotumwa kwenye barua pepe yako.');return;
+ }
+ await dashboard();signupComplete();
+}));
+bind('verifyRegistration',d=>runAccess(async()=>{
+ if(!registrationId)throw Error('Anza usajili upya.');
+ const result=await api('account/verify',{registrationId,code:d.code.trim()});
+ if(!result.user||!result.token)throw Error('Uthibitishaji haujakamilika.');
+ registrationId='';$('verifyRegistration').hidden=true;$('login').hidden=false;await dashboard();signupComplete();
+}));
+$('restartRegistration').onclick=()=>tab(true);
 
 let generation=0,packs=[],pending=null,draft=null;
 function resetWallet(){

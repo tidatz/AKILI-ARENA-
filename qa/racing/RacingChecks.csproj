@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Unity/Assets/Scripts/ArcadeRaceDrive.cs" Link="ArcadeRaceDrive.cs" />
+    <Compile Include="../../Unity/Assets/Scripts/ArenaPractice.cs" Link="ArenaPractice.cs" />
+    <Compile Include="../../Unity/Assets/Scripts/ArenaProtocol.cs" Link="ArenaProtocol.cs" />
+  </ItemGroup>
+</Project>

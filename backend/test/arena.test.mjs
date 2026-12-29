@@ -167,3 +167,34 @@ test('Coin history is private, newest first and daily claim stays unique',async(
   assert.deepEqual(wallet.history,[]);
  }finally{await a.close()}
 });
+
+test('Defensive button spam alone cannot earn ranked boxing coins or points',async()=>{
+ const a=await setup();try{
+ const [p,q]=await Promise.all([a.create(),a.create()]);
+ await p.request('join',{mode:'boxing'});await q.request('join',{mode:'boxing'});
+ await waitFor(p,s=>s.room?.status==='active');
+ assert.equal((await p.request('input',{action:'block'})).data.accepted,true);
+ await q.request('leave',{});
+ const final=await waitFor(p,s=>s.room?.status==='done');
+ const result=final.room.results.find(x=>x.id===p.id);
+ assert.equal(result.score,0);assert.equal(result.eligible,false);assert.equal(result.reward,0);
+ assert.equal(final.user.coins,90);assert.equal(final.user.lp,0);
+ assert.equal(a.app.db.prepare("SELECT COUNT(*) n FROM ledger WHERE reason='Match reward'").get().n,0);
+ }finally{await a.close()}
+});
+
+test('A successful defense that earns score still counts as real participation',async()=>{
+ const a=await setup();try{
+ const [p,q]=await Promise.all([a.create(),a.create()]);
+ await p.request('join',{mode:'boxing'});await q.request('join',{mode:'boxing'});
+ await waitFor(p,s=>s.room?.status==='active');
+ assert.equal((await p.request('input',{action:'block'})).data.accepted,true);
+ assert.equal((await q.request('input',{action:'attack'})).data.accepted,true);
+ const current=(await p.request('state')).data;
+ assert.equal(current.room.players.find(x=>x.id===p.id).score,1);
+ await q.request('leave',{});
+ const done=await waitFor(p,s=>s.room?.status==='done');
+ const result=done.room.results.find(x=>x.id===p.id);
+ assert.equal(result.eligible,true);assert.equal(result.reward,20);assert.equal(done.user.coins,110);
+ }finally{await a.close()}
+});
