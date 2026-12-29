@@ -63,3 +63,13 @@ test('Admin UI logic: setup, dashboard, expired session clears private panels',(
  assert.equal(get('dashboard').hidden,true);assert.equal(get('metrics').children.length,0);
  assert.equal(get('auth').hidden,false);
 }));
+
+test('Admin can save a recovery code from the dashboard and hide it',()=>page('admin',async({get,submit,password,adminEmail,adminInvite})=>{
+ await submit('setup',{email:adminEmail,invite:adminInvite,password});
+ await submit('adminRecovery',{password});
+ assert.equal(get('adminCodeBox').hidden,false);
+ assert.match(get('adminCode').value,/^[a-f0-9]{48}$/);
+ get('hideAdminCode').onclick();
+ assert.equal(get('adminCode').value,'');
+ assert.equal(get('adminCodeBox').hidden,true);
+}));

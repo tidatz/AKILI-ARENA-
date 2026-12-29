@@ -176,3 +176,20 @@ for(const [pack,amount,coins] of [['small',1000,100],['medium',2500,270],['large
   }finally{await a.close()}
  });
 }
+
+test('Admin recovery is single-use and requires a fresh administrator login',async()=>{
+ const a=await setup({adminEmail,adminInvite,registrationMode:'open',payments:{enabled:false}});
+ try{
+  assert.equal((await a.call('health')).data.checkoutEnabled,false);
+  const admin=await a.call('admin/setup',{email:adminEmail,invite:adminInvite,password});
+  const r=await a.call('account/recovery/generate',{password},undefined,admin.cookie);
+  assert.equal(r.status,201);
+  const payload={code:r.data.code,email:adminEmail,newPassword:nextPassword};
+  assert.equal((await a.call('account/recovery/redeem',payload)).status,200);
+  assert.equal((await a.call('account/recovery/redeem',payload)).status,400);
+  assert.equal((await a.call('admin/metrics',undefined,undefined,admin.cookie)).status,403);
+  const fresh=await a.call('login',{email:adminEmail,password:nextPassword});
+  assert.equal(fresh.data.role,'admin');
+  assert.equal((await a.call('admin/metrics',undefined,undefined,fresh.cookie)).status,200);
+ }finally{await a.close()}
+});
