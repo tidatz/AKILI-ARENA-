@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace AkiliArena {
     public partial class ArenaClient {
         ArenaHoldControl steerLeft,steerRight,gas,brakePedal;
-        Text speedReadout,raceReadout,gateReadout,boostReadout,raceAlert;
+        Text speedReadout,raceReadout,gateReadout,nitroReadout,raceAlert;
         Image progressFill,nitroFill;
         Button nitroButton;
         bool keyboardBoost,autoGas,ecoGraphics;
