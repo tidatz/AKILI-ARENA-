@@ -284,7 +284,9 @@ namespace AkiliArena {
             }
             if(data.password.Length<12){error="Password iwe na angalau herufi 12.";uiDirty=true;return;}
             error="";busy=true;submitLabel.text=Local("Subiri kidogo...","Please wait...");
-            StartCoroutine(Request(create?"register":"login",JsonUtility.ToJson(data),result=>{var s=JsonUtility.FromJson<State>(result);if(s!=null&&s.verificationRequired&&!string.IsNullOrEmpty(s.registrationId)){registrationId=s.registrationId;Render("verify");return;}if(s==null||string.IsNullOrEmpty(s.token)){error="Akaunti ya admin hutumia dashboard.";return;}token=s.token;Accept(s);Render("home");if(create){error=Local("Karibu! Hifadhi msimbo kupitia Akaunti ili urejeshe nenosiri.","Welcome! Save a recovery code under Account.");}},()=>{
+            StartCoroutine(Request(create?"register":"login",JsonUtility.ToJson(data),result=>{var s=JsonUtility.FromJson<State>(result);if(s!=null&&s.verificationRequired&&!string.IsNullOrEmpty(s.registrationId)){registrationId=s.registrationId;Render("verify");return;}if(s==null||string.IsNullOrEmpty(s.token)){
+                    error=s?.role=="admin"?Local("Akaunti ya admin hutumia dashboard.","Use the dashboard for admin access."):Local("Seva haijarudisha uthibitisho wa kuingia.","No sign-in token received.");return;
+                }token=s.token;Accept(s);Render("home");if(create){error=Local("Karibu! Hifadhi msimbo kupitia Akaunti ili urejeshe nenosiri.","Welcome! Save a recovery code under Account.");}},()=>{
                 busy=false;
                 if(screen=="login"&&submitLabel!=null)submitLabel.text=create?Local("Fungua akaunti","Create account"):T("Ingia");
             }));
@@ -304,8 +306,9 @@ namespace AkiliArena {
             busy=true;StartCoroutine(Request("account/delete",JsonUtility.ToJson(data),raw=>{var result=JsonUtility.FromJson<DeleteResult>(raw);if(result==null||(!result.deleted&&!result.review))throw new Exception("Invalid deletion response");token="";state=null;error=result.deleted?"Akaunti imefutwa.":"Ombi la kufuta linahitaji mapitio ya malipo.";Render("login");},()=>busy=false));
         }
         void Accept(State s){if(s?.user==null||state!=null&&s.serverTime<state.serverTime)return;
+            s.NormalizeRoom();
             // An older poll may arrive after a step acknowledgement.
-            if(s.room?.mode=="sprint"&&s.room.id==state?.room?.id&&s.user.id==state.user.id){
+            if(s.room?.mode=="sprint"&&state?.room!=null&&s.room.id==state.room.id&&s.user.id==state.user?.id){
                 var prior=state.room.players?.FirstOrDefault(p=>p.id==s.user.id);
                 var current=s.room.players?.FirstOrDefault(p=>p.id==s.user.id);
                 if(prior!=null&&current!=null)current.stepIndex=Math.Max(current.stepIndex,prior.stepIndex);
@@ -388,7 +391,10 @@ namespace AkiliArena {
         IEnumerator Poll(){polling=true;yield return Request("state",null,result=>Accept(JsonUtility.FromJson<State>(result)),()=>polling=false);}
         [Serializable] class ExitMatch { public string roomId; public bool waitingOnly,detach; }
         void LeaveRoom(bool waitingOnly,bool detach){
-            if(state?.room==null)return;
+            if(string.IsNullOrWhiteSpace(state?.room?.id)){
+                state?.NormalizeRoom();
+                nextPoll=0;uiDirty=true;return;
+            }
             Post("leave",JsonUtility.ToJson(new ExitMatch{roomId=state.room.id,waitingOnly=waitingOnly,detach=detach}));
         }
         void Post(string path,string body){busy=true;StartCoroutine(Request(path,body,result=>Accept(JsonUtility.FromJson<State>(result)),()=>busy=false));}
@@ -444,11 +450,15 @@ namespace AkiliArena {
                     networkIssue=true;error=english?"Connection lost. Check your network.":"Muunganisho umekatika. Angalia mtandao.";
                     if(path=="state")nextPoll=Time.unscaledTime+1;
                 }else {var fail=JsonUtility.FromJson<Failure>(req.downloadHandler.text);error=fail?.error??"Mtandao haupatikani. Jaribu tena.";if(path=="login"&&req.responseCode==401)error=Local("Hakiki email na nenosiri. Kama ni mara ya kwanza, chagua Jisajili.","Check email and password. New here? Choose Register.");
-                    if(path=="register"&&req.responseCode==409)error=Local("Barua pepe hii imesajiliwa. Chagua Ingia.","Already registered. Select Sign in.");
-                    if(path=="register"&&req.responseCode==403)error=Local("Tumia email tofauti na ya admin.","Use a different email from the admin account.");
+                    if(path=="register"&&req.responseCode==409&&screen=="login"){
+                        AuthTab(false);
+                        error=Local("Akaunti ipo. Weka nenosiri la akaunti hii kisha bonyeza Ingia.","Account exists. Enter your existing password and sign in.");
+                    }
+                    if(path=="leave"&&req.responseCode==409)nextPoll=0;
+                    if(path=="register"&&req.responseCode==403&&fail?.error=="Use the secure admin setup page.")error=Local("Tumia email tofauti na ya admin.","Use a different email from the admin account.");
                     if(req.responseCode==429)error=Local("Subiri dakika moja kabla ya kujaribu tena.","Wait one minute before trying again.");
                     if(req.responseCode==401&&!string.IsNullOrEmpty(token)){token="";state=null;Render("login");}}}
-                catch(Exception){error="Jibu la server halikuweza kusomwa.";}finally{if(!string.IsNullOrEmpty(error)&&path!="state")receivedAt=Time.unscaledTime+6;uiDirty=true;always();}
+                catch(Exception){error="Jibu la server halikuweza kusomwa.";}finally{if(!string.IsNullOrEmpty(error)&&path!="state")receivedAt=screen=="login"?0:Time.unscaledTime+6;uiDirty=true;always();}
             }
         }
     }

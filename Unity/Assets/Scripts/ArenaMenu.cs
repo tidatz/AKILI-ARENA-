@@ -84,6 +84,8 @@ namespace AkiliArena {
             }
             float offset=registering?0:.085f;
             email=Field(body,Local("Barua pepe","Email address"),new Vector2(.05f,.455f+offset),new Vector2(.95f,.575f+offset),InputField.ContentType.EmailAddress);
+            // Keep the email keyboard without silently discarding characters such as '+'.
+            email.characterValidation=InputField.CharacterValidation.None;
             password=Field(body,Local("Nenosiri (angalau 12)","Password (12 or more)"),new Vector2(.05f,.315f+offset),new Vector2(.715f,.435f+offset),InputField.ContentType.Password);
             var reveal=Btn(body,Local("Onyesha","Show"),new Vector2(.72f,.315f+offset),new Vector2(.95f,.435f+offset),()=>{});
             var caption=reveal.GetComponentInChildren<Text>();caption.fontSize=19;caption.color=Accent;

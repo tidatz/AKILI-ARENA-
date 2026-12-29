@@ -65,8 +65,20 @@ namespace AkiliArena.Editor {
 
 namespace AkiliArena.Editor {
     public sealed class PracticeChecks : UnityEditor.Build.IPreprocessBuildWithReport {
+        [MenuItem("AKILI ARENA/Check player routing")]
+        public static void CheckPlayerRouting(){
+            foreach(string json in new[]{ "{}", "{\"room\":null}", "{\"room\":{}}", "{\"room\":{\"id\":\"\"}}" }){
+                var idle=JsonUtility.FromJson<State>(json);
+                idle.NormalizeRoom();
+                if(idle.room!=null)throw new Exception("Idle player routed to a lobby");
+            }
+            var joined=JsonUtility.FromJson<State>("{\"room\":{\"id\":\"r1\",\"status\":\"waiting\"}}");
+            joined.NormalizeRoom();
+            if(joined.room?.id!="r1")throw new Exception("Joined room discarded");
+        }
         public int callbackOrder => 10;
         public void OnPreprocessBuild(BuildReport report){
+            CheckPlayerRouting();
             foreach(string mode in new[]{"boxing","sprint","racing"})
             for(int level=0;level<4;level++){
                 var session=new PracticeSession(mode,level,true,500+level);

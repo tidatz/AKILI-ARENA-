@@ -88,3 +88,27 @@ test('Email adapter uses fixed provider endpoint without logging or returning se
  assert.equal(sent.url,'https://api.resend.com/emails');assert.equal(sent.options.redirect,'error');assert.equal(sent.options.headers.Authorization,'Bearer mock-sending-key');
  assert.deepEqual(JSON.parse(sent.options.body).to,['player@example.invalid']);
 });
+
+test('Mobile player opens home after signup and login, and only leaves a joined lobby',async()=>{
+ const a=await setup({registrationMode:'open',adminEmail});
+ try{
+  const form={name:'Amani',email:'amani+arena@example.invalid',password};
+  assert.equal((await a.call('register',{...form,email:adminEmail})).status,403);
+  const created=await a.call('register',form);
+  assert.equal(created.status,201);assert.equal(created.data.room,null);
+  assert.equal((await a.call('register',form)).status,409);
+  const logged=await a.call('login',{...form,name:''});
+  assert.equal(logged.status,200);assert.equal(logged.data.room,null);
+  const token=logged.data.token;assert.ok(token);
+  const state=async()=> (await a.call('state',undefined,token)).data;
+  assert.equal((await state()).room,null);
+  assert.equal((await a.call('leave',{roomId:'',waitingOnly:true},token)).status,409);
+  assert.equal((await state()).room,null);
+  const joined=await a.call('join',{mode:'racing'},token);
+  assert.equal(joined.status,200);assert.equal(joined.data.room.status,'waiting');
+  assert.ok(joined.data.room.id);
+  const left=await a.call('leave',{roomId:joined.data.room.id,waitingOnly:true},token);
+  assert.equal(left.status,200);assert.equal(left.data.room,null);
+  assert.equal((await state()).user.coins,created.data.user.coins);
+ }finally{await a.close()}
+});

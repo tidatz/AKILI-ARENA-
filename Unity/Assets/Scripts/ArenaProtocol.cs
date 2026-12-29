@@ -10,7 +10,13 @@ namespace AkiliArena {
     [Serializable] public class Gate { public int id; public string target; public string[] choices; public long expires; }
     [Serializable] public class Result { public string id,name; public int rank,reward,correct,score,progress; public bool forfeit,draw,eligible; }
     [Serializable] public class Room { public string id,mode,status,phase; public int min,max,round,distance; public bool friendly; public long startAt,started,endsAt,roundEnds; public Athlete[] players; public Gate challenge; public Result[] results; public string[] pattern; }
-    [Serializable] public class State { public Profile user; public string token,role,registrationId; public bool verificationRequired; public string[] inventory; public bool dailyClaimed; public long serverTime; public Room room; }
+    [Serializable] public class State { public Profile user; public string token,role,registrationId; public bool verificationRequired; public string[] inventory; public bool dailyClaimed; public long serverTime; public Room room;
+        // Inline Unity serialization may materialize an absent reference as an empty object.
+        // Only a server-issued room identifier can enter the multiplayer routing flow.
+        public void NormalizeRoom(){
+            if(string.IsNullOrWhiteSpace(room?.id))room=null;
+        }
+    }
     [Serializable] public class Access { public string email,password,name; }
     [Serializable] public class Join { public string mode,eventId; }
     [Serializable] public class LeagueEvent { public string id,title,mode; public long opens,closes; public int friendly; }
