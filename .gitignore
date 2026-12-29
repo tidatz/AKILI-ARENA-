@@ -30,3 +30,7 @@ secrets/
 *.sqlite-shm
 *.sqlite-wal
 .DS_Store
+
+# Portable offline C# acceptance suite (not a generated Unity project)
+!qa/racing/RacingChecks.csproj
+qa/racing/bin/

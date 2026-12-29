@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace AkiliArena {
     // Native geometry and animation: art blockout, not final photo-realistic assets.
-    public class ArenaWorld : MonoBehaviour {
-        class Actor { public GameObject root; public Transform[] limbs; public Vector3 target; public int score; public float punchUntil; public bool boost; }
+    public partial class ArenaWorld : MonoBehaviour {
+        class Actor { public GameObject root; public Transform[] limbs; public Vector3 target; public int score; public float punchUntil; public bool boost; public float speed, yaw, tilt; public Transform nitro; }
         readonly Dictionary<string,Actor> actors=new Dictionary<string,Actor>();
         readonly Dictionary<Color,Material> mats=new Dictionary<Color,Material>();
         readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
@@ -45,9 +45,9 @@ namespace AkiliArena {
             var body=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer));body.transform.SetParent(parent,false);
             body.GetComponent<MeshFilter>().sharedMesh=mesh;body.GetComponent<MeshRenderer>().sharedMaterial=Mat(color);return body.transform;
         }
-        void NewStage(Room r){
-            if(stage!=null){stage.gameObject.SetActive(false);Destroy(stage.gameObject);}actors.Clear();cameraZ=0;mode=r.mode;roomId=r.id;stage=new GameObject("Live "+mode).transform;stage.SetParent(transform,false);
-            if(mode=="boxing")BoxingStage();else TrackStage(r.mode=="racing",r.distance);
+        void NewStage(Room r,ArcadeRaceDrive drive){
+            if(stage!=null){stage.gameObject.SetActive(false);Destroy(stage.gameObject);}actors.Clear();cameraZ=0;arcadeDrive=drive;ResetLighting();mode=r.mode;roomId=r.id;stage=new GameObject("Live "+mode).transform;stage.SetParent(transform,false);
+            if(drive!=null)BuildArcadeStage(drive);else if(mode=="boxing")BoxingStage();else TrackStage(r.mode=="racing",r.distance);
         }
         Material TrackMaterial(bool racing,float width,float length){
             if(trackMats.TryGetValue(racing,out var found))return found;
@@ -164,8 +164,9 @@ namespace AkiliArena {
             }
             return new Actor{root=root,limbs=new[]{l,r,la,ra,knees[0],knees[1],elbows[0],elbows[1]}};
         }
-        public void Apply(Room r,string me){
-            if(r?.players==null)return;if(roomId!=r.id)NewStage(r);state=r;selfId=me;
+        public void Apply(Room r,string me,ArcadeRaceDrive drive=null){
+            if(r?.players==null)return;if(roomId!=r.id)NewStage(r,drive);state=r;selfId=me;
+            if(drive!=null){ApplyArcade(r,me,drive);return;}
             var active=new HashSet<string>();foreach(var p in r.players)active.Add(p.id);
             var stale=new List<string>();foreach(var id in actors.Keys)if(!active.Contains(id))stale.Add(id);
             foreach(var id in stale){actors[id].root.SetActive(false);Destroy(actors[id].root);actors.Remove(id);}
@@ -178,6 +179,7 @@ namespace AkiliArena {
         }
         void Update(){
             if(state==null)return;float dt=Time.deltaTime;
+            if(arcadeDrive!=null){UpdateArcade(dt);return;}
             foreach(var a in actors.Values){
                 a.root.transform.position=Vector3.Lerp(a.root.transform.position,a.target,Mathf.Clamp01(dt*7));
                 if(mode=="racing"){foreach(var w in a.limbs)w.Rotate(Vector3.right,dt*(a.boost?750:430),Space.Self);}
@@ -190,6 +192,6 @@ namespace AkiliArena {
                 cam.transform.position=Vector3.Lerp(cam.transform.position,desired,Mathf.Clamp01(dt*5));cam.transform.LookAt(new Vector3(x*.20f,1.5f,cameraZ+13));
             }
         }
-        void OnDestroy(){foreach(var m in mats.Values)Destroy(m);foreach(var mesh in meshes.Values)Destroy(mesh);foreach(var material in trackMats.Values)Destroy(material);foreach(var texture in surfaceTextures)Destroy(texture);}
+        void OnDestroy(){StopRaceAudio();if(engineClip!=null)Destroy(engineClip);if(nitroClip!=null)Destroy(nitroClip);ReleaseArcadeMeshes();foreach(var m in mats.Values)Destroy(m);foreach(var mesh in meshes.Values)Destroy(mesh);foreach(var material in trackMats.Values)Destroy(material);foreach(var texture in surfaceTextures)Destroy(texture);}
     }
 }

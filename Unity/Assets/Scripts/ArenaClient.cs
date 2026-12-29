@@ -53,7 +53,7 @@ namespace AkiliArena {
             Render(string.IsNullOrEmpty(token)?"login":"home");
         }
         void BeginSolo(string mode){
-            practice=new PracticeSession(mode,practiceLevel,english,Guid.NewGuid().GetHashCode());
+            practice=new PracticeSession(mode,practiceLevel,english,mode=="racing"?7331+arcadeTrack*173+practiceLevel:Guid.NewGuid().GetHashCode(),mode=="racing"?arcadeTrack:0);
             state=practice.view;Render("lobby");
         }
         void SoloMenu(){
@@ -66,7 +66,7 @@ namespace AkiliArena {
             string[] modes={"racing","boxing","sprint"};
             for(int i=0;i<3;i++){
                 string m=modes[i];float x=.06f+i*.30f;
-                Btn(root,ModeName(m)+"\n"+(i==1?"1 BOT":"3 BOTS"),new Vector2(x,.25f),new Vector2(x+.28f,.44f),()=>BeginSolo(m),true);
+                Btn(root,ModeName(m)+"\n"+(m=="racing"?Local("DRIVE • 3 BOTS","DRIVE • 3 BOTS"):i==1?"1 BOT":"3 BOTS"),new Vector2(x,.25f),new Vector2(x+.28f,.44f),()=>{if(m=="racing")Render("raceSetup");else BeginSolo(m);},true);
             }
             Btn(root,"Rudi",new Vector2(.35f,.09f),new Vector2(.65f,.21f),ClosePractice);
         }
@@ -75,8 +75,9 @@ namespace AkiliArena {
             if(receivedAt>0&&Time.unscaledTime>receivedAt&&!networkIssue){
                 receivedAt=0;error="";uiDirty=true;
             }
-            if(screen=="practice")return;
+            if(screen=="practice"||screen=="raceSetup")return;
             if(practice!=null){
+                if(IsArcade)ReadArcadeInput();
                 if(screen!="confirmLeave"&&practice.Advance(Time.deltaTime))uiDirty=true;
                 if(uiDirty){uiDirty=false;Refresh();}
                 return;
@@ -133,11 +134,13 @@ namespace AkiliArena {
         void OpenAccountCentre(){var target=string.IsNullOrEmpty(ArenaConfig.Endpoint)?(screen=="login"&&urlInput!=null?urlInput.text.Trim().TrimEnd('/'):endpoint):ArenaConfig.Endpoint;
             if(!ArenaConfig.IsAllowed(target)){error="Weka HTTPS server URL halali.";uiDirty=true;return;}Application.OpenURL(target+"/account.html");
         }
-        void OnApplicationPause(bool paused){if(!paused){nextPoll=0;lastSuccess=-1000;uiDirty=true;}}
+        void OnApplicationPause(bool paused){if(paused)ResetArcadeInput();if(!paused){nextPoll=0;lastSuccess=-1000;uiDirty=true;}}
         void Clear() {foreach(Transform child in root){child.gameObject.SetActive(false);Destroy(child.gameObject);} }
         void Render(string page) {
+            ResetArcadeInput();
             if(page!="recovery")recoverySecret=null;if(page!="login")registering=false;screen=page;Clear();wallet=null;status=null;scoreboard=null;challenger=null;
             bool match=page=="match";world.SetVisible(match);
+            Application.targetFrameRate=IsArcade&&(match||page=="lobby")&&ecoGraphics?30:60;world.SetArcadePerformance(ecoGraphics);
             Screen.sleepTimeout=match||page=="lobby"?SleepTimeout.NeverSleep:SleepTimeout.SystemSetting;
             if(page=="login")receivedAt=0;
             var bg=Block(root,"Backdrop",Vector2.zero,Vector2.one,match?new Color(0,0,0,0):Navy);bg.GetComponent<Image>().raycastTarget=false;
@@ -150,6 +153,7 @@ namespace AkiliArena {
             status.resizeTextForBestFit=true;status.resizeTextMinSize=13;status.resizeTextMaxSize=20;
             if(page=="guide"){Guide();}
             else if(page=="practice"){SoloMenu();}
+            else if(page=="raceSetup"){RenderRaceSetup();}
             else if(page=="login"){
                 AccessPanel();
             }else if(page=="verify"){
@@ -213,6 +217,7 @@ namespace AkiliArena {
                 if(practice!=null)Btn(root,"Rudi",new Vector2(.30f,.12f),new Vector2(.70f,.24f),ClosePractice);
                 else Btn(root,"Ondoka kwenye lobby",new Vector2(.30f,.12f),new Vector2(.70f,.24f),()=>LeaveRoom(true,false));
             }else if(page=="match"){
+                if(IsArcade){RenderArcadeHud();uiDirty=true;return;}
                 var hud=Block(root,"HUD",new Vector2(.025f,.59f),new Vector2(.30f,.86f),Panel);
                 scoreboard=Label(hud,"",19,White,new Vector2(.04f,.04f),new Vector2(.96f,.96f),TextAnchor.UpperLeft);
                 bottom=Block(root,"Controls",new Vector2(.04f,.08f),new Vector2(.96f,.27f),new Color32(9,22,36,230));
@@ -237,6 +242,7 @@ namespace AkiliArena {
                 Btn(root,"Rudi mchezoni",new Vector2(.10f,.28f),new Vector2(.48f,.42f),()=>Render("match"),true);
                 Btn(root,"Thibitisha kuondoka",new Vector2(.52f,.28f),new Vector2(.90f,.42f),()=>{if(practice!=null)ClosePractice();else{Render("match");LeaveRoom(false,true);}});
             }else if(page=="results"){
+                if(IsArcade)RecordOfflineBest();
                 Label(root,"Matokeo ya mashindano",37,Accent,new Vector2(.07f,.72f),new Vector2(.93f,.84f),TextAnchor.MiddleCenter);
                 scoreboard=Label(root,"",27,White,new Vector2(.19f,.25f),new Vector2(.81f,.71f),TextAnchor.MiddleCenter);
                 if(practice!=null){
@@ -344,11 +350,17 @@ namespace AkiliArena {
             }
             if(practice!=null&&screen=="lobby"&&scoreboard!=null){
                 scoreboard.resizeTextForBestFit=true;scoreboard.resizeTextMinSize=14;scoreboard.resizeTextMaxSize=26;
-                scoreboard.text=Local("Jitayarishe","Get ready")+"  •  "+levels[practiceLevel]+"\n\n"+((r.startAt-state.serverTime+999)/1000)+"\n\n"+(r.mode=="racing"?Local("Linganisha alama. Tumia BOOST ukifikisha 100%.","Match the target. BOOST at 100% focus."):
+                scoreboard.text=Local("Jitayarishe","Get ready")+"  •  "+levels[practiceLevel]+"\n\n"+((r.startAt-state.serverTime+999)/1000)+"\n\n"+(r.mode=="racing"?Local("Shikilia GASI. Geuza kushoto/kulia kupitia njia yenye alama lengwa. Ukijaza NITRO tumia kuongeza kasi.","Hold GAS. Steer through the lane with the target symbol. Use NITRO when full."):
                         r.mode=="sprint"?Local("L ni LEFT, R ni RIGHT. Fuata hatua kwa kasi.","Tap LEFT for L and RIGHT for R. Follow the pattern."):
                         Local("Zuia ngumi kwa BLOCK, kisha jibu kwa COUNTER.","BLOCK a punch, then tap COUNTER."));return;
             }
             if(practice!=null&&screen=="results"&&scoreboard!=null&&r.results!=null){
+                if(IsArcade){
+                    var car=practice.Drive.Cars[0];int best=PlayerPrefs.GetInt(RaceBestKey(),0);
+                    scoreboard.text=TrackTitle()+" • "+(car.Finished?FormatRaceTime(car.FinishMs):"DNF")+" • "+(best>0?Local("REKODI ","BEST ")+FormatRaceTime(best):"")+
+                        "\n"+string.Join("\n",r.results.Select((p,i)=>"#"+p.rank+"  "+p.name+"  •  "+p.correct+"/"+ArcadeRaceDrive.GateCount+Local(" sahihi"," correct")))+
+                        "\n"+Local("Rekodi hii ni ya kifaa hiki tu; coins na LP hazijabadilika.","Local device record only; coins and LP unchanged.");return;
+                }
                 scoreboard.text=string.Join("\n",r.results.Select(p=>"#"+p.rank+"   "+p.name+"    "+(r.mode=="boxing"?p.score+" pts":p.correct+Local(" sahihi"," correct"))))+"\n"+Local("Coins na LP hazijabadilika.","Coins and LP unchanged.");return;
             }
             if(screen=="lobby"&&scoreboard!=null){
@@ -363,7 +375,8 @@ namespace AkiliArena {
             if(screen=="match"){
                 var self=r.players.FirstOrDefault(p=>p.id==state.user.id);
                 if(self==null)return;
-                world.Apply(r,state.user.id);
+                world.Apply(r,state.user.id,practice?.Drive);
+                if(IsArcade){RefreshArcadeHud();return;}
                 if(scoreboard!=null)scoreboard.text=ModeName(r.mode)+"\n"+(self.forfeit?"FORFEIT\n":"")+"Focus "+self.focus+"%  |  Stamina "+self.stamina+"%\n"+(r.mode=="boxing"?"Health "+self.health+"%  |  R"+r.round+" "+r.phase:"Distance "+Mathf.RoundToInt(self.progress)+" / "+r.distance+"m")+"\n"+string.Join("\n",r.players.OrderByDescending(p=>r.mode=="boxing"?p.score:p.progress).Take(6).Select(p=>p.name+"  "+(r.mode=="boxing"?p.score:p.progress).ToString("0")));
                 if(challenger!=null){
                     if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?T("Lenga ")+GateLabel(g.target)+"     1: "+GateLabel(g.choices[0])+"   2: "+GateLabel(g.choices[1])+"   3: "+GateLabel(g.choices[2]):T("Subiri gate inayofuata");}
