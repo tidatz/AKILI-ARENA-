@@ -29,3 +29,9 @@ Hivi ni vigezo vinavyopendekezwa. Bado hatujapata matokeo ya wachezaji.
 - Sprint ya Klytridox • mdundo wa hatua.
 
 Modeli ya gari inatokana na ArenaCarShell.fbx ya mradi. Mazingira ni ya kutengenezwa kwa msimbo. Bado yanahitaji uboreshaji wa sanaa, mwanga na majaribio ya vifaa.
+
+## Pwani 2
+
+Saa na wapinzani huanza unapokanyaga mafuta. Usukani unaruhusu kidole kucheza kidogo karibu na katikati. Mshale huonyesha kona inayofuata. BREKI ni ushauri tu, dereva ndiye anayefunga breki. Mpangilio wa malango unabaki uleule ili kulinganisha muda wa kila jaribio. Alama hasi kwenye lango inaonyesha umetangulia muda wa rekodi yako. Rekodi huhifadhiwa kwenye kivinjari inapowezekana. Ukizuiwa kuhifadhi bado unaweza kulinganisha muda hadi ufunge ukurasa.
+
+Baada ya kujenga HTML endesha `node playtest/session.cjs` kupima saa, kugusa skrini, kusitisha na kuhifadhi rekodi kwa kuiga kivinjari. Hiki si kipimo cha simu halisi. Katika Unity Practice mabadiliko ya toleo hili yanahusu unyeti wa usukani pekee.

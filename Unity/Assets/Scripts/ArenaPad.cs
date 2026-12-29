@@ -20,7 +20,12 @@ namespace AkiliArena {
         public void OnDrag(PointerEventData e){
             if(owner!=e.pointerId||!analog)return;
             float radius=rectTransform.rect.width*canvas.scaleFactor*.38f;
-            Set(Mathf.Clamp((e.position.x-start)/Mathf.Max(1,radius),-1,1));
+            float raw=Mathf.Clamp((e.position.x-start)/Mathf.Max(1,radius),-1,1);
+            if(icon=="wheel"){
+                float t=Mathf.Clamp01((Mathf.Abs(raw)-.045f)/.955f);
+                raw=Mathf.Sign(raw)*t*(.46f+.54f*t);
+            }
+            Set(raw);
         }
         public void OnPointerUp(PointerEventData e){if(owner==e.pointerId)Release();}
         protected override void OnDisable(){Release();base.OnDisable();}

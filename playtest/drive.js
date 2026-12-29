@@ -55,3 +55,21 @@ function contacts(cars){
  }
 }
 if(typeof module!=='undefined')module.exports={drive,opponent,newCar,contacts,step,gates,finish};
+
+// Small finger movements near centre are less sensitive, full lock stays available.
+function wheelCurve(raw){
+ const t=limit((Math.abs(raw)-.045)/.955,0,1);
+ return Math.sign(raw)*t*(.46+.54*t);
+}
+function corner(z,speed){
+ const end=Math.min(finish,z+limit(speed*2.3,32,90));
+ let peak=0,at=z;
+ for(let s=z;s<end;s+=3){
+  const k=(Math.atan(slope(s+2))-Math.atan(slope(s-2)))/(4*Math.hypot(1,slope(s)));
+  if(Math.abs(k)>Math.abs(peak)){peak=k;at=s}
+ }
+ if(Math.abs(peak)<.005)return null;
+ const safe=Math.sqrt(8.6/Math.abs(peak));
+ return {direction:peak>0?'↱':'↰',slow:speed>safe+1 && (speed*speed-safe*safe)/24+speed*.65>=at-z};
+}
+if(typeof module!=='undefined')Object.assign(module.exports,{corner,wheelCurve});
