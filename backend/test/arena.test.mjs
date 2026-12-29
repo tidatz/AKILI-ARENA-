@@ -67,7 +67,14 @@ test('Sprint Battle: four clients, valid rhythm step, no free boost',async()=>{
  const a=await setup();try{const ps=await Promise.all([a.create(),a.create(),a.create(),a.create()]);for(const p of ps)await p.request('join',{mode:'sprint'});
  await waitFor(ps[0],s=>s.room?.status==='active');
  assert.equal((await ps[0].request('input',{action:'boost'})).data.accepted,false);
- assert.equal((await ps[0].request('input',{action:'step',value:'L'})).data.accepted,true);
+ const requestId=randomUUID();
+ const ack=(await ps[0].request('input',{action:'step',value:'L',requestId})).data;
+ assert.equal(ack.accepted,true);
+ assert.equal(ack.stepIndex,1);
+ const repeated=(await ps[0].request('input',{action:'step',value:'L',requestId})).data;
+ assert.equal(repeated.accepted,false);
+ assert.equal(repeated.stepIndex,1);
+ assert.equal(ack.roomId,(await ps[0].request('state')).data.room.id);
  let s=(await ps[0].request('state')).data;assert.equal(s.room.players.find(p=>p.id===ps[0].id).stepIndex,1);
  await waitFor(ps[0],s=>s.room?.status==='done');
  let q=(await ps[0].request('history')).data;assert.equal(q.matches[0].mode,'sprint');

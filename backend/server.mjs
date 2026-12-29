@@ -467,7 +467,12 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         const data=await body(req);if(auth(req)!==id)throw fail(401,'Ingia kwanza.');
         if(path==='/api/join'){join(id,data.mode,data.eventId||null);return json(res,200,snapshot(id))}
         if(path==='/api/leave'){leave(id);return json(res,200,snapshot(id))}
-        if(path==='/api/input')return json(res,200,{accepted:applyInput(id,data)});
+        if(path==='/api/input'){
+          const accepted=applyInput(id,data);
+          const room=roomFor(id);
+          if(room?.mode==='sprint')return json(res,200,{accepted,roomId:room.id,stepIndex:room.players.get(id).stepIndex});
+          return json(res,200,{accepted});
+        }
         if(path==='/api/daily'){
           const date=new Date(clock()).toISOString().slice(0,10);transact(()=>credit(id,20,'daily:'+id+':'+date,'Daily bonus'));return json(res,200,snapshot(id));
         }

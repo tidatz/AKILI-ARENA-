@@ -23,7 +23,7 @@ namespace AkiliArena {
     [Serializable] public class RecoveryResult { public string code; public long expires; }
     [Serializable] public class PasswordChange { public string currentPassword,newPassword; }
     [Serializable] public class PasswordResult { public bool ok; public string token; }
-    [Serializable] public class InputResult { public bool accepted; }
+    [Serializable] public class InputResult { public bool accepted; public string roomId; public int stepIndex; }
     [Serializable] public class Failure { public string error; }
     [Serializable] public class Rankings { public Profile[] players; }
 

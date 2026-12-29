@@ -21,11 +21,12 @@ namespace AkiliArena.Editor {
             }
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
             PlayerSettings.companyName="TIDA Academy";PlayerSettings.productName="AKILI ARENA";
-            PlayerSettings.bundleVersion="1.0.0-alpha.3";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+            bool release=Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1";
+            PlayerSettings.bundleVersion=release?"1.0.0-rc.1":"1.0.0-alpha.5";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.tidaacademy.akiliarena");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS,"com.tidaacademy.akiliarena");
-            PlayerSettings.Android.bundleVersionCode=4;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.Android.bundleVersionCode=5;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.insecureHttpOption=InsecureHttpOption.NotAllowed;
@@ -38,7 +39,7 @@ namespace AkiliArena.Editor {
                 if(!File.Exists(target)||File.ReadAllText(target)!=endpoint){File.WriteAllText(target,endpoint);AssetDatabase.ImportAsset(target);}
             }
             else if(File.Exists("Assets/Resources/ArenaEndpoint.txt")){AssetDatabase.DeleteAsset("Assets/Resources/ArenaEndpoint.txt");}
-            if(Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1"&&string.IsNullOrWhiteSpace(endpoint))throw new Exception("A release requires ARENA_API_URL.");
+            if(release&&endpoint!="https://akili-arena-production.up.railway.app")throw new Exception("Set ARENA_API_URL to the approved production origin.");
             var material=AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/ArenaMaterial.mat");
             if(material==null){var shader=Shader.Find("Standard");if(shader!=null)AssetDatabase.CreateAsset(new Material(shader),"Assets/Resources/ArenaMaterial.mat");}
             var icon=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Brand/arena-logo.png");
@@ -46,7 +47,14 @@ namespace AkiliArena.Editor {
             AssetDatabase.SaveAssets();
         }
         // Unity Build Automation pre-export method. It never embeds secrets.
-        public static void PreExport(){Configure();}
+        public static void PreExport(){
+            Configure();
+            if(Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1"){
+                EditorUserBuildSettings.development=false;
+                EditorUserBuildSettings.allowDebugging=false;
+                EditorUserBuildSettings.connectProfiler=false;
+            }
+        }
         public static void AndroidBuild(){
             Configure();Directory.CreateDirectory("Builds");
             var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"Builds/AKILI-ARENA.apk",BuildTarget.Android,BuildOptions.None);
