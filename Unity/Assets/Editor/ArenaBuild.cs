@@ -72,6 +72,10 @@ namespace AkiliArena.Editor {
                 idle.NormalizeRoom();
                 if(idle.room!=null)throw new Exception("Idle player routed to a lobby");
             }
+            foreach(string json in new[]{ "{}", "{\"token\":\"test\"}", "{\"user\":{\"id\":\"qa\"}}", "{\"role\":\"admin\",\"token\":\"test\",\"user\":{\"id\":\"qa\"}}" })
+                if(JsonUtility.FromJson<State>(json).HasPlayerSession())throw new Exception("Invalid player login accepted");
+            foreach(string json in new[]{ "{\"token\":\"test\",\"user\":{\"id\":\"qa\"}}", "{\"role\":\"player\",\"token\":\"test\",\"user\":{\"id\":\"qa\"}}" })
+                if(!JsonUtility.FromJson<State>(json).HasPlayerSession())throw new Exception("Player login rejected");
             var joined=JsonUtility.FromJson<State>("{\"room\":{\"id\":\"r1\",\"status\":\"waiting\"}}");
             joined.NormalizeRoom();
             if(joined.room?.id!="r1")throw new Exception("Joined room discarded");

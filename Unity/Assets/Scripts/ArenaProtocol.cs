@@ -13,6 +13,10 @@ namespace AkiliArena {
     [Serializable] public class State { public Profile user; public string token,role,registrationId; public bool verificationRequired; public string[] inventory; public bool dailyClaimed; public long serverTime; public Room room;
         // Inline Unity serialization may materialize an absent reference as an empty object.
         // Only a server-issued room identifier can enter the multiplayer routing flow.
+        public bool HasPlayerSession(){
+            return (string.IsNullOrEmpty(role)||role=="player") &&
+                !string.IsNullOrWhiteSpace(token) && !string.IsNullOrWhiteSpace(user?.id);
+        }
         public void NormalizeRoom(){
             if(string.IsNullOrWhiteSpace(room?.id))room=null;
         }
