@@ -5,7 +5,7 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 
 | # | Audit requirement | Current evidence/status |
 |---|---|---|
-| 01 | New online racing | CANDIDATE: versioned 840 m authoritative control model, segregated lobbies, sequenced commands, TTL, two tracks, native rendering adaptation; local API/model tests. Feature off until actual Unity + staging multiplayer. Legacy event path unchanged. |
+| 01 | New online racing | CANDIDATE: versioned 840 m authoritative control model, segregated lobbies, sequenced commands, TTL, two tracks, native rendering adaptation; local API/model tests. Four real-duration local HTTP clients all finished 840 m with 9/9 gates each, 4 ledger charges and balanced accounts. Feature off until actual Unity + staging multiplayer. Legacy event path unchanged. |
 | 02 | Boxing rule parity | OPEN: shared combat rules/score/timing. |
 | 03 | Sprint rhythm parity and variety | OPEN. |
 | 04 | Rigged athlete models | OPEN. |
@@ -44,11 +44,11 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 37 | Native store billing | GATE: separate authorized merchant and platform access, no cash-out. |
 | 38 | Operations dashboard | CANDIDATE: distinguish deletion states, league duplication guard, audit; broader operations open. |
 | 39 | Backup/restore & monitoring | GATE: existing local restore passes; production backup/restore unverified. |
-| 40 | Live signed-in/physical/capacity tests | GATE: production not modified; local test suite only. |
+| 40 | Live signed-in/physical/capacity tests | GATE: production not modified; local test suite and 4-client local HTTP race only. |
 | 41 | Release/QA signing | GATE: source only, existing QA7 preserved; no new Unity build. |
 | 42 | Versioning | CANDIDATE: RC5 version/build code10 in source; signing/upgrade compatibility untested. |
 | 43 | Android/iOS store acceptance | GATE: device, publishing eligibility, current app policies/signing; no store actions. |
 | 44 | Automated release/test gates | CANDIDATE: five added backend regression cases plus four arcade cases; browser acceptance harness written but cannot execute without installed Chromium. CI/physical gates remain. |
 | 45 | Player-facing funnel | OPEN. |
 
-Backend: run `cd backend && npm test`, 40/40 passed (final rerun required against exact Git tree). Browser QA: `node backend/qa/account-browser.mjs` with installed Playwright Chromium; no real provider; launch failed because browser binary absent, permitted official Playwright download received 403. Do not interpret harness creation as successful execution. Unity native source changes are not compiled or rendered in this environment. Previous QA #7 success does not apply to RC5. No merge, deployment, live signup, payment, data change, migration, paid upgrade or build performed.
+Backend: run `cd backend && npm test`, 40/40 passed against the fetched exact tree. Four-client real-duration local race: `node backend/qa/arcade-four-clients.mjs` passed, all 4 reached 840 m with 9/9 gates, virtual rewards 30/15/5/0 and 4 ledger entry fees; 408 accepted inputs; wallet/ledger balanced. Not a production/device test. Browser QA: `node backend/qa/account-browser.mjs` with installed Playwright Chromium; no real provider; launch failed because browser binary absent, permitted official Playwright download received 403. Do not interpret harness creation as successful execution. Unity native source changes are not compiled or rendered in this environment. Previous QA #7 success does not apply to RC5. No merge, deployment, live signup, payment, data change, migration, paid upgrade or build performed.
