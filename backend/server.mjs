@@ -297,7 +297,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       const url=new URL(req.url,'http://arena.local'),path=url.pathname,method=req.method;
       if(path.startsWith('/api/')){
         if(method==='POST')safeOrigin(req);
-        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.3',setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled});
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.4',setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled});
         if(path==='/api/register'&&method==='POST'){
           limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
           if(typeof d.name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name)||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
@@ -358,7 +358,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           const id=auth(req);if(!id||role(id)!=='player')throw fail(403,'Player account required.');
           limited('delete:'+id,5);const d=await body(req),c=db.prepare('SELECT * FROM credentials WHERE user_id=?').get(id);
           if(d.confirmation!=='DELETE'||!c||!passwordValid(d.password)||!await passwordMatches(d.password,c.password)||auth(req)!==id||db.prepare('SELECT password FROM credentials WHERE user_id=?').get(id)?.password!==c.password)throw fail(400,'Confirm DELETE and enter your current password.');
-          if(roomFor(id)?.status==='active')throw fail(409,'Finish your active match first.');
+          if([...rooms.values()].some(r=>r.status==='active'&&r.players.has(id)))throw fail(409,'Finish your active match first.');
           leave(id);
           if(db.prepare('SELECT 1 FROM orders WHERE user_id=?').get(id)){
             transact(()=>{db.prepare("INSERT INTO deletion_requests VALUES(?,?,'review') ON CONFLICT(user_id) DO NOTHING").run(id,clock());db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);db.prepare('DELETE FROM recovery_codes WHERE user_id=?').run(id)});
@@ -436,14 +436,22 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         if(path==='/api/payments/packs'&&method==='GET'){
           const pending=db.prepare("SELECT id,status,coins,currency,amount FROM orders WHERE user_id=? AND status IN ('pending','initiating','unknown') ORDER BY created DESC LIMIT 1").get(id);
           const last=db.prepare('SELECT id,status,coins,currency,amount FROM orders WHERE user_id=? ORDER BY created DESC LIMIT 1').get(id);
-          return json(res,200,{enabled:payments.enabled,packs:payments.enabled?Object.values(PACKS):[],pending:pending||null,last:last||null,balance:getUser(id).coins});
+          const activity=db.prepare('SELECT delta,reason,created FROM ledger WHERE user_id=? ORDER BY created DESC,rowid DESC LIMIT 10').all(id);
+          const history=db.prepare("SELECT m.mode,m.created,m.status,e.rank,e.reward,e.fee FROM entries e JOIN matches m ON m.id=e.match_id WHERE e.user_id=? AND m.status IN ('done','cancelled') ORDER BY m.created DESC LIMIT 10").all(id);
+          return json(res,200,{enabled:payments.enabled,packs:payments.enabled?Object.values(PACKS):[],pending:pending||null,last:last||null,owner:id,balance:getUser(id).coins,activity,history});
         }
         if(path==='/api/payments/start'&&method==='POST'){
           if(!payments.enabled)throw fail(503,'Mobile money purchases are disabled.');
+          if(!db.prepare("SELECT 1 FROM credentials WHERE user_id=? AND role='player'").get(id))throw fail(403,'Player account required.');
           limited('payment:'+id,4);const d=await body(req),pack=typeof d.pack==='string'&&Object.hasOwn(PACKS,d.pack)?PACKS[d.pack]:null;if(auth(req)!==id)throw fail(401,'Ingia kwanza.');if(!pack||typeof d.phone!=='string'||typeof d.requestId!=='string'||!/^255[67]\d{8}$/.test(d.phone||'')||!/^[-a-zA-Z0-9]{16,64}$/.test(d.requestId||''))throw fail(400,'Invalid payment request.');
+          if(d.owner!==undefined&&d.owner!==id)throw fail(409,'Account changed.');
           if((d.expectedAmount!==undefined&&d.expectedAmount!==pack.amount)||(d.expectedCoins!==undefined&&d.expectedCoins!==pack.coins))throw fail(409,'Package changed.');
           const orderId='AC-'+sha(id+':'+d.requestId).slice(0,40);
-          if(db.prepare('SELECT 1 FROM orders WHERE id=?').get(orderId))return json(res,200,{id:orderId,status:db.prepare('SELECT status FROM orders WHERE id=?').get(orderId).status});
+          const previous=db.prepare('SELECT status,amount,coins FROM orders WHERE id=? AND user_id=?').get(orderId,id);
+          if(previous){
+            if(previous.amount!==pack.amount||previous.coins!==pack.coins)throw fail(409,'Package changed.');
+            return json(res,200,{id:orderId,status:previous.status});
+          }
           if(db.prepare("SELECT 1 FROM orders WHERE user_id=? AND status IN ('pending','initiating','unknown')").get(id))throw fail(409,'Reconcile the existing payment first.');
           db.prepare("INSERT INTO orders(id,user_id,amount,coins,currency,status,created) VALUES(?,?,?,?,?,'initiating',?)").run(orderId,id,pack.amount,pack.coins,'TZS',clock());
           try{const remote=await payments.deposit(orderId,pack.amount,d.phone);const order=db.prepare('SELECT * FROM orders WHERE id=?').get(orderId);transact(()=>settleOrder(order,remote));}
@@ -452,7 +460,9 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         }
         if(path==='/api/payments/status'&&method==='GET'){
           const order=db.prepare('SELECT * FROM orders WHERE id=? AND user_id=?').get(url.searchParams.get('id'),id);if(!order)throw fail(404,'Order not found.');
-          if(payments.enabled&&!['completed','failed'].includes(order.status)){limited('reconcile:'+id,10);const remote=await payments.lookup(order.id);if(remote)transact(()=>settleOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(order.id),remote))}
+          if(payments.enabled&&!['completed','failed'].includes(order.status)){limited('reconcile:'+id,10);let remote;
+            try{remote=await payments.lookup(order.id)}catch{throw fail(503,'Hali ya malipo haijapatikana. Usilipe tena.')}
+            if(remote)transact(()=>settleOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(order.id),remote))}
           const updated=db.prepare('SELECT id,status,amount,coins,currency FROM orders WHERE id=?').get(order.id);return json(res,200,updated);
         }
         touch(id);
@@ -471,7 +481,15 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         limited((path==='/api/input'?'input:':'post:')+id,path==='/api/input'?450:90);
         const data=await body(req);if(auth(req)!==id)throw fail(401,'Ingia kwanza.');
         if(path==='/api/join'){join(id,data.mode,data.eventId||null);return json(res,200,snapshot(id))}
-        if(path==='/api/leave'){leave(id);return json(res,200,snapshot(id))}
+        if(path==='/api/leave'){
+          const current=roomFor(id);
+          if(data.roomId!==undefined&&data.roomId!==current?.id)throw fail(409,'Chumba kimebadilika.');
+          if(current?.status==='active'&&data.waitingOnly===true)throw fail(409,'Mechi imeanza. Chagua Acha kuthibitisha.');
+          leave(id);
+          // Retain the forfeit for results and accounting, without trapping the player in this room.
+          if(current?.status==='active'&&data.detach===true&&data.roomId===current.id)membership.delete(id);
+          return json(res,200,snapshot(id));
+        }
         if(path==='/api/input'){
           const accepted=applyInput(id,data);
           const room=roomFor(id);

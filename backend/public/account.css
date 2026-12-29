@@ -5,3 +5,9 @@
 #wallet select{width:100%;padding:14px;border:1px solid #496775;border-radius:12px;color:white;background:#071522;font:inherit}
 #wallet button{margin:6px 0;min-height:48px}
 #receipt,#payStatus{overflow-wrap:anywhere;color:#cee9ed}
+.records{margin-top:16px;border-top:1px solid #335362;padding-top:14px}
+.records summary{cursor:pointer;font-weight:700;color:#60efd1;min-height:36px}
+.records ul{margin:0;padding:0;list-style:none}
+.records li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #244452}
+.records small{display:block;color:#b8cbdd;font-size:13px;line-height:1.6}
+.records b{font-size:15px;text-align:right;font-variant-numeric:tabular-nums}

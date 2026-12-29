@@ -1,14 +1,23 @@
 const $=id=>document.getElementById(id);
 const message=t=>$('status').textContent=t;
 async function api(path,data){
- const response=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data)});
+ let response;try{response=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(25000):undefined});}catch{throw new Error("Hakiki mtandao. Kama ulijisajili, jaribu kuingia kabla ya kurudia.")}
+ if(response.status===429)throw new Error('Subiri dakika moja kisha ujaribu tena.');
+ if(response.status>=500)throw new Error('Huduma haipatikani kwa sasa. Jaribu baadaye.');
  const result=await response.json();if(!response.ok)throw new Error(result.error||'Request failed');return result;
 }
 function wipeCode(){$('recoveryCode').value='';$('recoveryResult').hidden=true}
-function loggedOut(){resetWallet();wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true}
-async function dashboard(){const d=await api('account/data');$('access').hidden=true;$('manage').hidden=false;$('logout').hidden=false;$('displayName').textContent=d.profile.name;$('summary').textContent=d.account.email+' • '+(d.verified?'Email imethibitishwa':'Email haijathibitishwa');resetWallet();$('deleteSection').hidden=d.account.role!=='player';if(d.account.role==='player')loadWallet()}
+function loggedOut(){viewEpoch++;profileId='';resetWallet();$('displayName').textContent=$('summary').textContent='';wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true}
+let profileId='',viewEpoch=0;
+async function dashboard(){
+ const epoch=++viewEpoch;
+ const d=await api('account/data');
+ if(epoch!==viewEpoch)return;
+ if(d.account.role==='admin'){location.replace('/');return}
+ profileId=d.profile.id;
+ $('access').hidden=true;$('manage').hidden=false;$('logout').hidden=false;$('displayName').textContent=d.profile.name;$('summary').textContent=d.account.email+' • '+(d.verified?'Email imethibitishwa':'Email haijathibitishwa');resetWallet();$('playTip').hidden=$('deleteSection').hidden=d.account.role!=='player';if(d.account.role==='player')loadWallet()}
 function bind(id,fn){$(id).addEventListener('submit',async e=>{e.preventDefault();const form=e.target,b=form.querySelector('button');b.disabled=true;try{await fn(Object.fromEntries(new FormData(form)));form.reset()}catch(error){message(({'Invalid email or password.':'Hakiki email na nenosiri. Mchezaji mpya? Chagua Jisajili.','Account already exists.':'Email hii imesajiliwa. Chagua Ingia.','Name, email and password (12–128 characters) required.':'Jina lianze kwa herufi. Hakiki email na nenosiri la angalau herufi 12.'})[error.message]||error.message)}finally{for(const field of form.querySelectorAll('input[type=password]'))field.value='';b.disabled=false}})}
-bind('login',async d=>{await api('login',d);await dashboard();message('Umeingia.')});
+bind('login',async d=>{await api('login',{...d,email:d.email.trim()});await dashboard();message('Umeingia.')});
 bind('emailRecovery',async d=>{await api('account/recovery/request',d);message('Msimbo umeombwa ikiwa barua pepe imethibitishwa na huduma inapatikana.')});
 bind('redeem',async d=>{await api('account/recovery/redeem',d);loggedOut();message('Ingia kwa nenosiri lako jipya.')});
 bind('password',async d=>{await api('account/password',d);wipeCode();message('Umebadili nenosiri. Tengeneza msimbo mpya wa kurejesha akaunti.')});
@@ -33,7 +42,7 @@ api('health').then(h=>{
   $('tabs').hidden=false;
   tab(location.hash==='#register');
  }
-}).catch(()=>{});
+}).catch(()=>message('Imeshindikana kuunganisha seva. Hakiki mtandao na upakie ukurasa upya.'));
 bind('register',async d=>{
  await api('register',{name:d.name.trim(),email:d.email.trim(),password:d.password});
  await dashboard();
@@ -44,9 +53,34 @@ let generation=0,packs=[],pending=null,draft=null;
 function resetWallet(){
  generation++;
  packs=[];pending=null;draft=null;
- $('purchase').reset();
+ $('purchase').reset();$('activity').replaceChildren();$('history').replaceChildren();
  $('review').hidden=$('purchase').hidden=$('wallet').hidden=true;
  for(const id of ['receipt','payStatus','balance','quote'])$(id).textContent='';
+}
+function renderActivity(data){
+ const reasons={'Welcome bonus':'Karibu Arena','Daily bonus':'Zawadi ya siku','Match entry':'Ada ya mchezo','Match reward':'Zawadi ya ushindi','Server interruption refund':'Ada imerudishwa','Verified coin purchase':'Ununuzi wa AC'};
+ const modes={boxing:'Mind Boxing',racing:'Speed Racing',sprint:'Sprint Battle'};
+ const rows=(target,items,empty,format)=>{
+  const list=$(target);
+  list.replaceChildren();
+  for(const item of items){
+   const row=document.createElement('li'),description=document.createElement('div');
+   const [title,value]=format(item);
+   const date=document.createElement('small');
+   date.textContent=new Date(item.created).toLocaleString('sw-TZ',{dateStyle:'medium',timeStyle:'short'});
+   description.append(title,date);
+   const result=document.createElement('b');
+   result.textContent=value;
+   row.append(description,result);list.append(row);
+  }
+  if(!items.length)list.textContent=empty;
+ };
+ rows('activity',data.activity||[],'Hakuna mabadiliko ya salio.',x=>[
+  reasons[x.reason]||x.reason.replace('Cosmetic: ','Mtindo • '),(x.delta>0?'+':'')+x.delta+' AC'
+ ]);
+ rows('history',data.history||[],'Hujamaliza mechi ya mtandaoni.',x=>[
+  modes[x.mode]||x.mode,x.status==='cancelled'?'Ilisitishwa':'#'+x.rank+' • +'+x.reward+' AC'
+ ]);
 }
 const label=p=>p.coins+' AC  ·  TZS '+p.amount.toLocaleString('en-US');
 const payMessage=t=>$('payStatus').textContent=t;
@@ -61,6 +95,8 @@ async function loadWallet(check=false){
   if(current!==generation)return;
   const data=await api('payments/packs');
   if(current!==generation)return;
+  if(data.owner!==profileId){loggedOut();message('Akaunti imebadilika. Ingia tena.');return}
+  renderActivity(data);
   packs=data.packs;pending=data.pending;
   $('balance').textContent=data.balance+' AC';
   const order=pending||data.last;
@@ -82,7 +118,7 @@ $('purchase').onsubmit=e=>{
  if(!/^255[67]\d{8}$/.test(phone))return payMessage('Hakiki namba ya Tanzania inayoanza na 06 au 07.');
  const p=packs.find(x=>x.id===$('pack').value);
  if(!p||pending)return;
- draft={pack:p.id,phone,requestId:crypto.randomUUID(),expectedAmount:p.amount,expectedCoins:p.coins};
+ draft={owner:profileId,pack:p.id,phone,requestId:crypto.randomUUID(),expectedAmount:p.amount,expectedCoins:p.coins};
  $('quote').textContent=label(p)+' • +'+phone+' • Malipo ya mara moja';
  $('purchase').hidden=$('refreshPay').hidden=true;
  $('review').hidden=false;
@@ -111,4 +147,5 @@ $('confirmPay').onclick=async()=>{
   payMessage('Ombi halijathibitishwa. Usitume tena. Hakiki salio na ujumbe wa simu.');
  }
 };
-dashboard().catch(loggedOut);
+const initialEpoch=viewEpoch+1;
+dashboard().catch(()=>{if(initialEpoch===viewEpoch)loggedOut()});

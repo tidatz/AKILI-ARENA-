@@ -2,7 +2,7 @@
 
 Original 3D cognitive sports game for Android and iOS by TIDA Academy.
 
-**Current stage • Android 1.0.0-rc.3 candidate.** Open signup is enabled for players. The administrator has separate protected setup. Mobile money remains off. Device, capacity, store and real payment acceptance remain outstanding. See [release evidence](docs/RC3.md).
+**Current stage • Android 1.0.0-rc.4 candidate.** Open signup is enabled for players. The administrator has separate protected setup. Mobile money remains off. Device, capacity, store and real payment acceptance remain outstanding. See [previous evidence](docs/RC3.md). Run npm test in backend, then node qa/reconnect.mjs and node qa/endurance.mjs against isolated local data. The endurance run needs around 16 minutes.
 
 ## Repository
 - `Unity/`: Unity 6 LTS native C# client, touch UI, three 3D arenas, lobby/match/results, profile, leaderboard, scheduled league events, daily reward, cosmetic store.

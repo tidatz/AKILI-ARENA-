@@ -127,3 +127,43 @@ test('Inactive racing participants receive no prize or points and participating 
    for(const p of ps.slice(1)){const data=(await p.request('state')).data;const result=data.room.results.find(x=>x.id===p.id);assert.equal(result.eligible,false);assert.equal(result.reward,0);assert.equal(data.user.lp,0);assert.equal(data.user.coins,90)}
  }finally{await a.close()}
 });
+
+test('Stale lobby exit cannot forfeit an active match, deliberate exit detaches and preserves settlement',async()=>{
+ const a=await setup();
+ try{
+  const [one,two]=await Promise.all([a.create(),a.create()]);
+  await one.request('join',{mode:'boxing'});
+  await two.request('join',{mode:'boxing'});
+  const s=await waitFor(one,s=>s.room?.status==='active');
+  const roomId=s.room.id;
+  assert.equal((await one.request('leave',{roomId,waitingOnly:true})).status,409);
+  assert.equal((await one.request('leave',{roomId:'another-room',detach:true})).status,409);
+  assert.equal((await two.request('input',{action:'attack'})).data.accepted,true);
+  const exit=await one.request('leave',{roomId,detach:true});
+  assert.equal(exit.data.room,null);
+  assert.equal(exit.data.user.coins,90);
+  const newRoom=await one.request('join',{mode:'sprint'});
+  assert.equal(newRoom.data.room.mode,'sprint');
+  const final=await waitFor(two,s=>s.room?.status==='done');
+  assert.equal(final.user.coins,110);
+  assert.equal(final.room.results.find(x=>x.id===one.id).forfeit,true);
+  assert.equal((await one.request('state')).data.room.id,newRoom.data.room.id);
+  const record=(await one.request('payments/packs')).data;
+  assert.equal(record.history[0].reward,0);
+  assert.equal(record.history[0].mode,'boxing');
+  assert.equal(record.activity.filter(x=>x.delta===-10).length,1);
+ }finally{await a.close()}
+});
+
+test('Coin history is private, newest first and daily claim stays unique',async()=>{
+ const a=await setup();
+ try{
+  const [one,two]=await Promise.all([a.create(),a.create()]);
+  for(let i=0;i<2;i++)await one.request('daily',{});
+  const wallet=(await one.request('payments/packs')).data;
+  assert.equal(wallet.balance,120);
+  assert.deepEqual(wallet.activity.map(x=>x.delta),[20,100]);
+  assert.deepEqual((await two.request('payments/packs')).data.activity.map(x=>x.delta),[100]);
+  assert.deepEqual(wallet.history,[]);
+ }finally{await a.close()}
+});
