@@ -13,7 +13,7 @@ namespace AkiliArena {
     [Serializable] public class Result { public string id,name; public int rank,reward,correct,score,progress; public bool forfeit,draw,eligible; }
     [Serializable] public class Room { public string id,mode,status,phase,ruleset; public int track,elapsedMs; public RemoteGate[] gates; public int min,max,round,distance; public bool friendly; public long startAt,started,endsAt,roundEnds; public Athlete[] players; public Gate challenge; public Result[] results; public string[] pattern; }
     [Serializable] public class QueueNotice { public string roomId,reason; public long at; }
-    [Serializable] public class State { public QueueNotice queueNotice; public Profile user; public string token,role,registrationId; public bool verificationRequired; public string[] inventory; public bool dailyClaimed; public long serverTime,dailyResetAt; public Room room; }
+    [Serializable] public class State { public HealthFeatures features; public QueueNotice queueNotice; public Profile user; public string token,role,registrationId; public bool verificationRequired; public string[] inventory; public bool dailyClaimed; public long serverTime,dailyResetAt; public Room room; }
     [Serializable] public class Access { public string email,password,name,invite; }
     [Serializable] public class Join { public string mode,eventId,ruleset; public int track; }
     [Serializable] public class LeagueEvent { public string id,title,mode; public long opens,closes; public int friendly; }

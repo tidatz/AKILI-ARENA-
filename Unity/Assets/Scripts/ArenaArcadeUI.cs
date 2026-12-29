@@ -39,9 +39,9 @@ namespace AkiliArena {
                 if(p.id==data.user?.id)driveSequence=Math.Max(driveSequence,src.sequence);
             }
         }
-        void RequestRaceBoost(){if(practice?.Drive!=null)practice.Drive.Boost();else if(liveDrive!=null)remoteBoost=true;}
+        void RequestRaceBoost(){if(practice?.Drive!=null)practice.Drive.Boost();else if(liveDrive!=null&&OnlineFresh)remoteBoost=true;}
         void TickRemoteDrive(){
-            if(practice!=null||liveDrive==null||state?.room?.ruleset!="arcade-v2"||screen!="match"||state.room.status!="active"||drivePending||Time.unscaledTime<nextDrive||Time.unscaledTime-lastSuccess>5)return;
+            if(practice!=null||liveDrive==null||state?.room?.ruleset!="arcade-v2"||screen!="match"||state.room.status!="active"||drivePending||Time.unscaledTime<nextDrive||!OnlineFresh)return;
             var car=liveDrive.Cars[SelfRaceIndex];if(car.Finished)return;
             nextDrive=Time.unscaledTime+.10f;drivePending=true;
             var payload=new DriveAction{action="drive",roomId=state.room.id,requestId=Guid.NewGuid().ToString("N"),sequence=++driveSequence,steering=(int)liveDrive.Steering,throttle=(int)liveDrive.Throttle,brake=(int)liveDrive.Brake,boost=remoteBoost};
@@ -49,9 +49,11 @@ namespace AkiliArena {
             StartCoroutine(Request("input",JsonUtility.ToJson(payload),_=>{},()=>drivePending=false));
         }
         void OpenOnlineRace(){
+            if(!OnlineFresh)return;
             busy=true;StartCoroutine(Request("health",null,raw=>{
                 var h=JsonUtility.FromJson<ArenaHealth>(raw);
-                if(h?.features?.arcadeRacing!=true){error=Local("Mbio mpya za online bado hazijafunguliwa.","The new online racing mode is not available yet.");return;}
+                if(state!=null&&h?.features!=null)state.features=h.features;
+                if(h?.features?.arcadeRacing!=true){error=Local("Mbio mpya za online bado hazijafunguliwa. Cheza mazoezi bure.","New online racing is not available yet. Play free practice.");RefreshOnlineTiles();return;}
                 Render("onlineRaceSetup");
             },()=>busy=false));
         }
@@ -119,7 +121,7 @@ namespace AkiliArena {
         }
         void ReadArcadeInput(){
             var drive=ActiveDrive;if(drive==null)return;
-            if(screen!="match"||!Application.isFocused){drive.ClearControls();return;}
+            if(screen!="match"||!Application.isFocused||practice==null&&!OnlineFresh){drive.ClearControls();return;}
             bool left=(steerLeft!=null&&steerLeft.Held)||UnityEngine.Input.GetKey(KeyCode.LeftArrow)||UnityEngine.Input.GetKey(KeyCode.A);
             bool right=(steerRight!=null&&steerRight.Held)||UnityEngine.Input.GetKey(KeyCode.RightArrow)||UnityEngine.Input.GetKey(KeyCode.D);
             drive.Steering=(right?1:0)-(left?1:0);

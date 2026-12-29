@@ -8,5 +8,6 @@
     <Compile Include="../../Unity/Assets/Scripts/ArenaPractice.cs" Link="ArenaPractice.cs" />
     <Compile Include="../../Unity/Assets/Scripts/ArenaProtocol.cs" Link="ArenaProtocol.cs" />
     <Compile Include="../../Unity/Assets/Scripts/ArenaSportFeedback.cs" Link="ArenaSportFeedback.cs" />
+    <Compile Include="../../Unity/Assets/Scripts/ArenaAccessPolicy.cs" Link="ArenaAccessPolicy.cs" />
   </ItemGroup>
 </Project>

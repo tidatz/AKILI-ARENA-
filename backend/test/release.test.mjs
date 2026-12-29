@@ -311,3 +311,17 @@ test('Existing countdown cancels when one player expires; returning player rejoi
  assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM entries').get().n,0);
  }finally{await a.close()}
 });
+
+test('Authenticated state reports actual arcade flag without opening a match or changing balance',async()=>{
+ for(const arcadeEnabled of [false,true]){
+  const a=await setup({arcadeEnabled});try{
+   const p=await a.call('register',{email:'feature-'+arcadeEnabled+'@example.invalid',name:'Flag Player',password});
+   const status=await a.call('health');
+   assert.equal(status.data.features.arcadeRacing,arcadeEnabled);
+   assert.equal(p.data.features.arcadeRacing,arcadeEnabled);
+   const state=await a.call('state',undefined,p.data.token);assert.equal(state.data.features.arcadeRacing,arcadeEnabled);assert.equal(state.data.room,null);assert.equal(state.data.user.coins,100);
+   if(!arcadeEnabled){const denied=await a.call('join',{mode:'racing',ruleset:'arcade-v2',track:0},p.data.token);assert.equal(denied.status,503);}
+   assert.equal(a.app.db.prepare('SELECT COUNT(*) n FROM entries').get().n,0);
+  }finally{await a.close()}
+ }
+});

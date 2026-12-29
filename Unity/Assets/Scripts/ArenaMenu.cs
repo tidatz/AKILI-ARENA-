@@ -36,6 +36,8 @@ namespace AkiliArena {
             Btn(root,"Rudi",new Vector2(.06f,.08f),new Vector2(.43f,.20f),()=>Render("practice"));
             Btn(root,Local("ANZA MAZOEZI","START PRACTICE"),new Vector2(.46f,.08f),new Vector2(.95f,.20f),()=>BeginSolo(setupSport),true);
         }
+        readonly System.Collections.Generic.Dictionary<string,Button> onlineTiles=new System.Collections.Generic.Dictionary<string,Button>();
+        Text racingTileInfo;
         readonly System.Collections.Generic.Dictionary<string,Button> sportControls=new System.Collections.Generic.Dictionary<string,Button>();
         void LoadGamePreferences(){
             effectsEnabled=PlayerPrefs.GetInt("ArenaEffects",1)!=0;
@@ -66,7 +68,7 @@ namespace AkiliArena {
             Btn(root,"Rudi",new Vector2(.52f,.12f),new Vector2(.94f,.26f),()=>Render(settingsBack),true);
         }
         void UpdateSportControls(Room room,Athlete self){
-            bool active=room.status=="active"&&!self.forfeit&&!self.finished;
+            bool active=room.status=="active"&&!self.forfeit&&!self.finished&&(practice!=null||OnlineFresh);
             if(sportVitalText!=null){
                 sportVitalText.text=(room.mode=="boxing"?"HP "+self.health+"%":Mathf.RoundToInt(self.progress)+"/"+room.distance+"m")+" • "+Local("NGUVU ","STA ")+self.stamina+"%";
                 SetMeter(sportHealth,room.mode=="boxing"?self.health/100f:self.progress/Mathf.Max(1,room.distance));
@@ -99,7 +101,7 @@ namespace AkiliArena {
                 Strong(row,(i==1?"2":"4–8")+Local(" wachezaji"," players"),17,Muted,new Vector2(.02f,.1f),new Vector2(.28f,.45f));
                 Strong(row,Tip(mode),21,White,new Vector2(.30f,.09f),new Vector2(.98f,.91f));
             }
-            Btn(root,"Rudi",new Vector2(.05f,.09f),new Vector2(.45f,.205f),()=>Render("home"));
+            Btn(root,"Rudi",new Vector2(.05f,.09f),new Vector2(.45f,.205f),()=>Render(string.IsNullOrEmpty(token)?"login":"home"));
             Btn(root,Local("Mazoezi bila intaneti","Offline practice"),new Vector2(.49f,.09f),new Vector2(.95f,.205f),OpenPractice,true);
         }
         Texture2D sports,shade;
@@ -149,9 +151,9 @@ namespace AkiliArena {
         void AccessPanel(){
             nickname=null;inviteInput=null;urlInput=null;
             Poster(root,-1,new Vector2(0,.075f),new Vector2(.49f,.875f));
-            Strong(root,Local("CHEZA  •  SHINDANA","PLAY  •  COMPETE"),19,Accent,new Vector2(.04f,.32f),new Vector2(.47f,.38f));
+            Strong(root,Local("MAZOEZI BURE • HUHITAJI AKAUNTI","FREE PRACTICE • NO ACCOUNT"),19,Accent,new Vector2(.04f,.32f),new Vector2(.47f,.38f));
             Strong(root,Local("Chagua kasi yako.","Find your pace."),40,White,new Vector2(.04f,.235f),new Vector2(.48f,.33f));
-            Btn(root,Local("Mazoezi bila intaneti","Offline practice"),new Vector2(.04f,.115f),new Vector2(.44f,.213f),OpenPractice);
+            Btn(root,Local("CHEZA BURE SASA","PLAY FREE NOW"),new Vector2(.04f,.115f),new Vector2(.44f,.213f),OpenPractice,true);
             body=Block(root,"Player access",new Vector2(.51f,.08f),new Vector2(.98f,.86f),Panel);Round(body);
             Btn(body,"Ingia",new Vector2(.05f,.845f),new Vector2(.49f,.975f),()=>AuthTab(false),!registering);
             Btn(body,"Jisajili",new Vector2(.51f,.845f),new Vector2(.95f,.975f),()=>AuthTab(true),registering);
@@ -173,8 +175,11 @@ namespace AkiliArena {
             if(registering){inviteInput=Field(body,Local("Msimbo wa mwaliko (ikiwa unahitajika)","Invitation code (if required)"),new Vector2(.05f,.25f),new Vector2(.95f,.355f),InputField.ContentType.Password);inviteInput.characterLimit=40;}
             var submit=Btn(body,registering?Local("Fungua akaunti","Create account"):T("Ingia"),new Vector2(.05f,registering?.105f:.145f),new Vector2(.95f,registering?.235f:.285f),()=>AccessAccount(registering),true);
             submitLabel=submit.GetComponentInChildren<Text>();
-            if(registering)Btn(body,Local("Faragha","Privacy"),new Vector2(.23f,.012f),new Vector2(.77f,.095f),()=>Application.OpenURL(ArenaConfig.Endpoint+"/privacy.html"));
-            else Btn(body,Local("Umesahau nenosiri?","Forgot password?"),new Vector2(.12f,.012f),new Vector2(.88f,.132f),OpenAccountCentre);
+            if(registering)Btn(body,Local("Faragha","Privacy"),new Vector2(.23f,.012f),new Vector2(.77f,.095f),()=>{if(ArenaConfig.IsAllowed(ArenaConfig.Endpoint))Application.OpenURL(ArenaConfig.Endpoint+"/privacy.html");});
+            else {
+                Btn(body,Local("Umesahau nenosiri?","Forgot password?"),new Vector2(.05f,.012f),new Vector2(.57f,.132f),OpenRecoveryPage);
+                Btn(body,Local("Msaada","Help"),new Vector2(.59f,.012f),new Vector2(.95f,.132f),OpenHelpPage);
+            }
             status.color=new Color32(255,189,133,255);status.resizeTextForBestFit=true;status.resizeTextMaxSize=22;status.resizeTextMinSize=14;
         }
         void SportTile(string name,string description,string mode,float x,float x2){
@@ -185,8 +190,30 @@ namespace AkiliArena {
             Strong(box,name,26,White,new Vector2(.05f,.385f),new Vector2(.98f,.525f));
             var line=Label(box,T(description).Replace("\n"," • "),17,Muted,new Vector2(.05f,.22f),new Vector2(.96f,.38f));
             line.resizeTextForBestFit=true;line.resizeTextMinSize=13;line.resizeTextMaxSize=17;
-            var join=Btn(box,Local("Jiunge  •  10 AC","Join  •  10 AC"),new Vector2(.045f,.04f),new Vector2(.955f,.222f),()=>{if(mode=="racing")OpenOnlineRace();else Post("join",JsonUtility.ToJson(new Join{mode=mode}));},true);
-            join.GetComponent<Image>().color=tint;
+            var join=Btn(box,Local("Jiunge  •  10 AC","Join  •  10 AC"),new Vector2(.045f,.04f),new Vector2(.955f,.222f),()=>{if(mode=="racing"){
+                if(state?.features?.arcadeRacing==false)OpenPracticeRace();else OpenOnlineRace();
+            }else Post("join",JsonUtility.ToJson(new Join{mode=mode}));},true);
+            onlineTiles[mode]=join;if(mode=="racing")racingTileInfo=line;
+            join.GetComponent<Image>().color=tint;RefreshOnlineTiles();
+        }
+        void OpenPracticeRace(){
+            if(state?.room!=null)return;
+            OpenPractice();Render("raceSetup");
+        }
+        void RefreshOnlineTiles(){
+            foreach(var pair in onlineTiles){
+                bool racing=pair.Key=="racing",practiceOnly=racing&&state?.features?.arcadeRacing==false;
+                var b=pair.Value;if(b==null)continue;
+                b.interactable=practiceOnly||OnlineFresh;
+                var caption=b.GetComponentInChildren<Text>();
+                if(caption!=null)caption.text=practiceOnly?Local("CHEZA BURE • OFFLINE","PLAY FREE • OFFLINE"):
+                    !OnlineFresh?Local("INAUNGANISHA…","CONNECTING…"):
+                    racing&&state?.features==null?Local("KAGUA UPATIKANAJI","CHECK AVAILABILITY"):Local("Jiunge • 10 AC","Join • 10 AC");
+                if(racing&&racingTileInfo!=null)racingTileInfo.text=practiceOnly?
+                    Local("Online bado imefungwa. Circuit mbili za mazoezi.","Online disabled. Two practice circuits."):
+                    state?.features==null?Local("Kagua hali ya mbio za online.","Check online racing availability."):
+                    Local("4–8 wachezaji • geuza, gasi, breki, nitro.","4–8 players • steer, gas, brake, nitro.");
+            }
         }
     }
 }

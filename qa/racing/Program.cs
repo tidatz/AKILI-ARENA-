@@ -111,6 +111,19 @@ static class Program {
             if(cue==SportCue.None)continue;var samples=SportFeedback.Samples(cue);
             Assert(samples.Length>0&&samples.Length<=7680&&samples.All(x=>float.IsFinite(x)&&Math.Abs(x)<=.7f)&&samples[0]==0&&samples.Last()==0&&samples.Any(x=>Math.Abs(x)>.02f),"Bounded original noise clip "+cue);
         }
+        var fence=new ArenaRequestFence();int oldSession=fence.Session,oldSnapshot=fence.Snapshot;
+        Assert(fence.IsSnapshot(oldSession,oldSnapshot),"Initial poll owns its snapshot lease");
+        fence.Mutation();Assert(!fence.IsSnapshot(oldSession,oldSnapshot)&&fence.IsSession(oldSession),"Mutation invalidates older poll without ending session");
+        int liveSnapshot=fence.Snapshot;Assert(fence.IsSnapshot(oldSession,liveSnapshot),"New poll owns current lease");
+        fence.NewSession();Assert(!fence.IsSession(oldSession)&&!fence.IsSnapshot(oldSession,liveSnapshot),"Practice/logout invalidates prior callbacks");
+        Assert(ArenaAccessPolicy.Fresh(true,false,5)&&!ArenaAccessPolicy.Fresh(true,false,5.01f),"Controls require recent authoritative snapshot");
+        Assert(!ArenaAccessPolicy.Fresh(false,false,0)&&!ArenaAccessPolicy.Fresh(true,true,0)&&!ArenaAccessPolicy.Fresh(true,false,-1),"No controls for signed-out, connection error or invalid clock");
+        Assert(ArenaAccessPolicy.Message("register",403,"Invitation invalid, expired, or already used.",false).Contains("mwaliko"),"Invitation error localized, not misreported as admin");
+        Assert(ArenaAccessPolicy.Message("register",403,"Use the secure admin setup page.",true).Contains("admin"),"Reserved admin account guidance");
+        Assert(ArenaAccessPolicy.Message("join",503,"New online racing is not enabled.",false).Contains("mazoezi"),"Disabled online racing points to free practice");
+        Assert(!ArenaAccessPolicy.Message("state",500,"internal-secret-marker",true).Contains("internal-secret-marker"),"Unknown server response never shown verbatim");
+        Assert(ArenaAccessPolicy.Message("account/verify",400,"Invalid or expired verification code.",true).Contains("expired"),"Expired verification guidance");
+        Assert(ArenaAccessPolicy.Message("state",401,null,false).Contains("Ingia tena"),"Session expiry offers sign in");
         Console.WriteLine(checks+" checks passed.");
     }
 }

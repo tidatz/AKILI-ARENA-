@@ -1,5 +1,16 @@
 const $=id=>document.getElementById(id);
 const message=t=>$('status').textContent=t;
+let entryDestination=location.hash==='#help'?'help':location.hash==='#recover'?'recover':'';
+function focusEntry(){
+ if(entryDestination==='help'){
+  $('helpEntry').hidden=!!profileId;
+  if(profileId){$('playerHelp').scrollIntoView?.({block:'start'});$('playerHelp').focus?.({preventScroll:true});entryDestination=''}
+ }else if(entryDestination==='recover'){
+  $('recoveryPanel').open=true;
+  if(profileId){$('recoveryManage').scrollIntoView?.({block:'start'});$('recoveryManage').focus?.({preventScroll:true});entryDestination=''}
+ }
+}
+
 async function api(path,data){
  let response;try{response=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:data===undefined?undefined:JSON.stringify(data),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(25000):undefined});}catch{throw new Error("Hakiki mtandao. Kama ulijisajili, jaribu kuingia kabla ya kurudia.")}
  if(response.status===401&&profileId&&path!=='login'){
@@ -39,7 +50,7 @@ $('helpForm').addEventListener('submit',async e=>{
  }catch(err){if(epoch===viewEpoch)$('helpStatus').textContent=err.message}
  finally{b.disabled=false}
 });
-function loggedOut(){$('helpList').replaceChildren();$('helpStatus').textContent='';$('helpForm').reset();viewEpoch++;profileId='';registrationId='';$('verifyRegistration').reset();$('verifyRegistration').hidden=true;resetWallet();$('displayName').textContent=$('summary').textContent='';wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true}
+function loggedOut(){$('helpList').replaceChildren();$('helpStatus').textContent='';$('helpForm').reset();viewEpoch++;profileId='';registrationId='';$('verifyRegistration').reset();$('verifyRegistration').hidden=true;resetWallet();$('displayName').textContent=$('summary').textContent='';wipeCode();$('access').hidden=false;$('manage').hidden=true;$('logout').hidden=true;focusEntry()}
 let profileId='',viewEpoch=0,registrationId='',registrationMode='',accessBusy=false;
 async function dashboard(){
  const epoch=++viewEpoch;
@@ -47,7 +58,7 @@ async function dashboard(){
  if(epoch!==viewEpoch)return;
  if(d.account.role==='admin'){location.replace('/');return}
  profileId=d.profile.id;
- $('access').hidden=true;$('manage').hidden=false;$('logout').hidden=false;$('displayName').textContent=d.profile.name;$('summary').textContent=d.account.email+' • '+(d.verified?'Email imethibitishwa':'Email haijathibitishwa');resetWallet();$('playTip').hidden=$('deleteSection').hidden=d.account.role!=='player';if(d.account.role==='player'){loadWallet();listHelp()}}
+ $('access').hidden=true;$('manage').hidden=false;$('logout').hidden=false;$('displayName').textContent=d.profile.name;$('summary').textContent=d.account.email+' • '+(d.verified?'Email imethibitishwa':'Email haijathibitishwa');resetWallet();$('playTip').hidden=$('deleteSection').hidden=d.account.role!=='player';if(d.account.role==='player'){loadWallet();listHelp();focusEntry()}}
 function bind(id,fn){$(id).addEventListener('submit',async e=>{e.preventDefault();const form=e.target,b=form.querySelector('button');b.disabled=true;try{await fn(Object.fromEntries(new FormData(form)));form.reset()}catch(error){
  if(id==='register'&&error.message==='Account already exists.'){
   tab(false);
@@ -75,9 +86,10 @@ function tab(create){
 }
 $('signInTab').onclick=()=>tab(false);
 $('signUpTab').onclick=()=>tab(true);
+focusEntry();
 api('health').then(h=>{
  $('emailRecovery').hidden=!h.emailRecovery;
- if(location.hash==='#recover')$('recoveryPanel').open=true;
+ focusEntry();
  registrationMode=h.registrationMode;
  if(['open','verified','invite'].includes(registrationMode)){
   $('tabs').hidden=false;

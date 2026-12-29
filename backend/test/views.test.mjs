@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import {randomUUID} from 'node:crypto';
 import {createArena} from '../server.mjs';
 
-async function page(name,run){
+async function page(name,run,hash=""){
  const adminEmail='qa-admin@example.invalid',adminInvite=randomUUID(),password=randomUUID();
  let charges=0;
  const payments={enabled:true,deposit:async(id,amount)=>{
@@ -20,7 +20,7 @@ async function page(name,run){
   const html=readFileSync(new URL('../public/'+name+'.html',import.meta.url),'utf8');
   function node(){return {elements:{email:{value:''}},children:[],value:'',hidden:false,
    setAttribute(k,v){this[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},
-   reset(){},querySelector:()=>({}),querySelectorAll:()=>[],addEventListener(k,fn){this['on'+k]=fn}}}
+   reset(){},scrollIntoView(){this.scrolled=true},focus(){this.focused=true},querySelector:()=>({}),querySelectorAll:()=>[],addEventListener(k,fn){this['on'+k]=fn}}}
   const nodes=Object.fromEntries([...html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)].map(m=>[m[1],{...node(),hidden:m[0].includes(' hidden')}]));
   const get=id=>{assert.ok(nodes[id],id);return nodes[id]};
   let cookie='',pending=0;
@@ -32,7 +32,7 @@ async function page(name,run){
     return res;
    }finally{pending--}
   }
-  const context=vm.createContext({fetch:localFetch,window:{crypto},crypto,AbortSignal,location:{hash:''},document:{getElementById:get,createElement:node},Option:class{},FormData:class{constructor(form){return Object.entries(form.fields)}}});
+  const context=vm.createContext({fetch:localFetch,window:{crypto},crypto,AbortSignal,location:{hash},document:{getElementById:get,createElement:node},Option:class{},FormData:class{constructor(form){return Object.entries(form.fields)}}});
   vm.runInContext(readFileSync(new URL('../public/'+name+'.js',import.meta.url),'utf8'),context);
   async function drain(){for(let i=0;i<150;i++){await new Promise(r=>setTimeout(r,10));if(!pending)return}assert.fail('View did not settle')}
   async function submit(id,fields){
@@ -97,3 +97,14 @@ test('Admin audit navigation exposes older records and clears on loss of authent
  expire();await get('refresh').onclick();
  assert.equal(get('audit').children.length,0);assert.equal(get('auditNext').disabled,true);assert.equal(get('auditPrev').disabled,true);
 }));
+
+
+test('Help deep link requires matching player login, then focuses existing support form',()=>page('account',async({get,submit,password,charges})=>{
+ assert.equal(get('helpEntry').hidden,false);assert.equal(get('manage').hidden,true);assert.equal(get('playerHelp').focused,undefined);
+ await submit('register',{email:'help-deeplink@example.invalid',name:'Help Player',password});
+ assert.equal(get('manage').hidden,false);assert.equal(get('helpEntry').hidden,true);assert.equal(get('playerHelp').focused,true);
+ assert.match(get('summary').textContent,/help-deeplink@example.invalid/);assert.equal(charges(),0);
+},'#help'));
+test('Recovery deep link opens saved-code panel without requiring a mail provider',()=>page('account',async({get,charges})=>{
+ assert.equal(get('recoveryPanel').open,true);assert.equal(get('emailRecovery').hidden,true);assert.equal(get('manage').hidden,true);assert.equal(charges(),0);
+},'#recover'));
