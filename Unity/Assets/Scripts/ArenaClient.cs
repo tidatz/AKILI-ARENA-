@@ -101,7 +101,7 @@ namespace AkiliArena {
             top=Block(root,"Top bar",new Vector2(0,.875f),Vector2.one,Panel);
             Label(top,"AKILI ARENA",32,Accent,new Vector2(.035f,0),new Vector2(.35f,1));
             if(page=="login"||page=="home")Btn(top,english?"SW":"EN",new Vector2(.35f,.15f),new Vector2(.45f,.85f),ToggleLanguage);
-            wallet=Label(top,"",23,Gold,new Vector2(.48f,0),new Vector2(.97f,1),TextAnchor.MiddleRight);
+            wallet=Label(top,page=="login"?"v"+Application.version:"",23,Gold,new Vector2(.48f,0),new Vector2(.97f,1),TextAnchor.MiddleRight);
             status=Label(root,error,20,Muted,new Vector2(.035f,.01f),new Vector2(.965f,.07f),TextAnchor.MiddleCenter);
             if(page=="login"){
                 body=Block(root,"Account",new Vector2(.25f,.10f),new Vector2(.75f,.83f),Panel);
@@ -178,6 +178,7 @@ namespace AkiliArena {
                 scoreboard=Label(hud,"",19,White,new Vector2(.04f,.04f),new Vector2(.96f,.96f),TextAnchor.UpperLeft);
                 bottom=Block(root,"Controls",new Vector2(.04f,.08f),new Vector2(.96f,.27f),new Color32(9,22,36,230));
                 challenger=Label(root,"",25,White,new Vector2(.25f,.28f),new Vector2(.75f,.38f),TextAnchor.MiddleCenter);
+                challenger.resizeTextForBestFit=true;challenger.resizeTextMinSize=14;challenger.resizeTextMaxSize=25;
                 Btn(root,"Acha",new Vector2(.86f,.76f),new Vector2(.98f,.85f),()=>Render("confirmLeave"));
                 var mode=state.room.mode;
                 if(mode=="racing"){
@@ -260,6 +261,18 @@ namespace AkiliArena {
                 if(prior!=null&&current!=null)current.stepIndex=Math.Max(current.stepIndex,prior.stepIndex);
             }
             state=s;lastSuccess=Time.unscaledTime;error="";uiDirty=true;}
+        // Keep targets distinguishable even when the device font lacks a glyph.
+        string GateLabel(string symbol){
+            if(string.IsNullOrEmpty(symbol)||font.HasCharacter(symbol[0]))return symbol;
+            switch(symbol){
+                case "△":return english?"Triangle":"Pembetatu";
+                case "○":return english?"Circle":"Duara";
+                case "□":return english?"Square":"Mraba";
+                case "◇":return english?"Diamond":"Almasi";
+                case "✦":return english?"Star":"Nyota";
+                default:return symbol;
+            }
+        }
         void Refresh(){
             if(wallet!=null&&state?.user!=null)wallet.text=state.user.name+"  |  "+state.user.coins+" AC  |  "+state.user.league;
             if(status!=null)status.text=T(error);
@@ -278,7 +291,7 @@ namespace AkiliArena {
                 world.Apply(r,state.user.id);
                 if(scoreboard!=null)scoreboard.text=ModeName(r.mode)+"\n"+(self.forfeit?"FORFEIT\n":"")+"Focus "+self.focus+"%  |  Stamina "+self.stamina+"%\n"+(r.mode=="boxing"?"Health "+self.health+"%  |  R"+r.round+" "+r.phase:"Distance "+Mathf.RoundToInt(self.progress)+" / "+r.distance+"m")+"\n"+string.Join("\n",r.players.OrderByDescending(p=>r.mode=="boxing"?p.score:p.progress).Take(6).Select(p=>p.name+"  "+(r.mode=="boxing"?p.score:p.progress).ToString("0")));
                 if(challenger!=null){
-                    if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?T("Lenga ")+g.target+"     1: "+g.choices[0]+"   2: "+g.choices[1]+"   3: "+g.choices[2]:T("Subiri gate inayofuata");}
+                    if(r.mode=="racing"&&r.challenge!=null&&r.challenge.choices?.Length==3){var g=r.challenge;challenger.text=g.expires>state.serverTime&&self.gateAnswered!=g.id?T("Lenga ")+GateLabel(g.target)+"     1: "+GateLabel(g.choices[0])+"   2: "+GateLabel(g.choices[1])+"   3: "+GateLabel(g.choices[2]):T("Subiri gate inayofuata");}
                     else if(r.mode=="sprint"&&r.pattern?.Length>0)challenger.text=T("Hatua inayofuata: ")+r.pattern[self.stepIndex%r.pattern.Length];
                     else challenger.text=self.counter?T("COUNTER sasa!"):r.phase=="rest"?T("Pumzika"):T("Soma mpinzani; block na counter.");
                 }

@@ -22,16 +22,16 @@ namespace AkiliArena.Editor {
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
             PlayerSettings.companyName="TIDA Academy";PlayerSettings.productName="AKILI ARENA";
             bool release=Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1";
-            PlayerSettings.bundleVersion=release?"1.0.0-rc.1":"1.0.0-alpha.5";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+            PlayerSettings.bundleVersion="1.0.0-rc.1";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.tidaacademy.akiliarena");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS,"com.tidaacademy.akiliarena");
-            PlayerSettings.Android.bundleVersionCode=5;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.Android.bundleVersionCode=6;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.insecureHttpOption=InsecureHttpOption.NotAllowed;
             string endpoint=Environment.GetEnvironmentVariable("ARENA_API_URL");
-            if(string.IsNullOrWhiteSpace(endpoint)&&Environment.GetEnvironmentVariable("ARENA_RELEASE")!="1")
+            if(string.IsNullOrWhiteSpace(endpoint))
                 endpoint="https://akili-arena-production.up.railway.app";
             if(!string.IsNullOrWhiteSpace(endpoint)){
                 if(!Uri.TryCreate(endpoint,UriKind.Absolute,out Uri u)||u.Scheme!="https"||u.AbsolutePath!="/"||!string.IsNullOrEmpty(u.UserInfo)||!string.IsNullOrEmpty(u.Query)||!string.IsNullOrEmpty(u.Fragment))throw new Exception("Server URL must be an HTTPS origin.");
@@ -39,7 +39,7 @@ namespace AkiliArena.Editor {
                 if(!File.Exists(target)||File.ReadAllText(target)!=endpoint){File.WriteAllText(target,endpoint);AssetDatabase.ImportAsset(target);}
             }
             else if(File.Exists("Assets/Resources/ArenaEndpoint.txt")){AssetDatabase.DeleteAsset("Assets/Resources/ArenaEndpoint.txt");}
-            if(release&&endpoint!="https://akili-arena-production.up.railway.app")throw new Exception("Set ARENA_API_URL to the approved production origin.");
+            if((release||!EditorUserBuildSettings.development)&&endpoint!="https://akili-arena-production.up.railway.app")throw new Exception("Set ARENA_API_URL to the approved production origin.");
             var material=AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/ArenaMaterial.mat");
             if(material==null){var shader=Shader.Find("Standard");if(shader!=null)AssetDatabase.CreateAsset(new Material(shader),"Assets/Resources/ArenaMaterial.mat");}
             var icon=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Brand/arena-logo.png");
