@@ -58,6 +58,7 @@ try{
  const setup=await fetch(base+'admin/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:adminEmail,invite:adminInvite,password:crypto.randomUUID()})});
  assert.equal(setup.status,201);
  const ops=await (await fetch(base+'admin/operations',{headers:{cookie:setup.headers.get('set-cookie').split(';')[0]}})).json();
+ assert.deepEqual(ops.flow,{started:3,completed:3,cancelled:0,active:0});
  assert.deepEqual(ops.audience,{players:10,repeatPlayers:0});
  assert.deepEqual(Object.fromEntries(ops.games.map(g=>[g.mode,g.games])),{racing:1,sprint:1,boxing:1});
  console.log('Admin analytics checked against completed rooms',JSON.stringify(ops.audience),JSON.stringify(ops.games));

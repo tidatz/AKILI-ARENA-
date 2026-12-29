@@ -8,9 +8,9 @@ import {createArena} from '../server.mjs';
 import {dailyRecoveryPoint,snapshot} from '../recovery.mjs';
 
 const password=randomUUID(),adminEmail='ops@example.invalid',adminInvite=randomUUID();
-async function site(t,dbPath=':memory:'){
+async function site(t,dbPath=':memory:',options={}){
  const payments={enabled:true,deposit:async(id,amount)=>({id:'qa1',type:'deposit',currency:'TZS',method:'mobile',status:'pending',customer_reference:id,amount})};
- const app=createArena({dbPath,adminEmail,adminInvite,payments,registrationMode:'open'});
+ const app=createArena({dbPath,adminEmail,adminInvite,payments,registrationMode:'open',...options});
  await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
  t.after(()=>new Promise(r=>{app.server.once('close',r);app.close()}));
  return function client(unity=false){
@@ -67,4 +67,47 @@ test('Verified recovery rotation keeps three daily copies and restores into anot
  const restored=await site(t,fresh),r=restored();
  assert.equal((await r('login',user)).user.coins,100);
  assert.equal((await r('support')).tickets.length,1);
+});
+test('Unity access counters separate web sign-in, success, duplicate registration and refusal without personal fields',async t=>{
+ const client=await site(t),a=client(),mobile=client(true),web=client();
+ await a('admin/setup',{email:adminEmail,password,invite:adminInvite},201);
+ await mobile('register',user,201);await mobile('logout',{});
+ await mobile('register',user,409);
+ await mobile('login',{...user,password:randomUUID()},401);
+ await mobile('login',user);await web('login',user);
+ await mobile('admin/operations',undefined,403);
+ const {counters,flow}=await a('admin/operations');
+ assert.deepEqual(flow,{started:0,completed:0,cancelled:0,active:0});
+ assert.deepEqual(counters.map(x=>[x.kind,x.code,x.n]).sort(),[['login',200,1],['login',401,1],['register',201,1],['register',409,1]]);
+ for(const row of counters){assert.deepEqual(Object.keys(row).sort(),['code','kind','latest','n']);assert.ok(Number.isInteger(row.latest))}
+});
+test('Operator analytics reconcile rematches and forfeits and expire a 24-hour window',async t=>{
+ let now=Date.now();
+ const client=await site(t,':memory:',{fast:true,clock:()=>now}),a=client(),p=client(true),q=client();
+ await a('admin/setup',{email:adminEmail,password,invite:adminInvite},201);
+ await p('register',user,201);await q('register',{...user,email:'second@example.invalid'},201);
+ async function until(status){
+  for(let i=0;i<80;i++){
+   const {room}=await q('state');if(room.status===status)return room;
+   await new Promise(r=>setTimeout(r,15))
+  }
+  assert.fail('did not reach '+status)
+ }
+ for(let i=1;i<=2;i++){
+  await p('join',{mode:'boxing'});await q('join',{mode:'boxing'});
+  await until('countdown');now+=500;
+  const {id}=await until('active');
+  assert.equal((await a('admin/operations')).flow.active,1);
+  await q('input',{action:'attack',roomId:id,requestId:randomUUID()});
+  await p('leave',{roomId:id,detach:true});await until('done');
+  const ops=await a('admin/operations');
+  assert.deepEqual(ops.flow,{started:i,completed:i,cancelled:0,active:0});
+  assert.deepEqual(ops.audience,{players:2,repeatPlayers:i===2?2:0});
+  assert.equal(ops.counters.find(x=>x.kind==='forfeit').n,i);
+ }
+ now+=86460000;
+ await a('login',{email:adminEmail,password});
+ const end=await a('admin/operations');
+ assert.equal(end.flow.started,0);assert.equal(end.counters.length,0);
+ assert.equal(end.audience.players,0);
 });
