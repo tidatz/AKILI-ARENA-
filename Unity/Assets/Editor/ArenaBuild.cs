@@ -22,11 +22,11 @@ namespace AkiliArena.Editor {
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
             PlayerSettings.companyName="TIDA Academy";PlayerSettings.productName="AKILI ARENA";
             bool release=Environment.GetEnvironmentVariable("ARENA_RELEASE")=="1";
-            PlayerSettings.bundleVersion="1.0.0-rc.1";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
+            PlayerSettings.bundleVersion="1.0.0-rc.2";PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait=false;PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.tidaacademy.akiliarena");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS,"com.tidaacademy.akiliarena");
-            PlayerSettings.Android.bundleVersionCode=6;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.Android.bundleVersionCode=7;PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.insecureHttpOption=InsecureHttpOption.NotAllowed;
@@ -59,6 +59,38 @@ namespace AkiliArena.Editor {
             Configure();Directory.CreateDirectory("Builds");
             var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"Builds/AKILI-ARENA.apk",BuildTarget.Android,BuildOptions.None);
             if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Android compilation failed.");
+        }
+    }
+}
+
+namespace AkiliArena.Editor {
+    public sealed class PracticeChecks : UnityEditor.Build.IPreprocessBuildWithReport {
+        public int callbackOrder => 10;
+        public void OnPreprocessBuild(BuildReport report){
+            foreach(string mode in new[]{"boxing","sprint","racing"})
+            for(int level=0;level<4;level++){
+                var session=new PracticeSession(mode,level,true,500+level);
+                var r=session.view.room;
+                var self=r.players[0];
+                session.Press("attack");
+                if(r.status!="countdown"||self.score!=0||r.players.Length!=(mode=="boxing"?2:4))throw new Exception("Invalid practice lobby");
+                for(int tick=0;tick<2600&&r.status!="done";tick++){
+                    session.Advance(.05f);
+                    if(r.status!="active")continue;
+                    if(mode=="racing"){
+                        var g=r.challenge;
+                        session.Press("gate",Array.IndexOf(g.choices,g.target));
+                        session.Press("boost");
+                    }else if(mode=="sprint")session.Press(r.pattern[self.stepIndex%r.pattern.Length]);
+                    else if(tick%12==0)session.Press("attack");
+                }
+                if(r.status!="done"||r.results.Length!=r.players.Length||r.results[0].rank!=1||
+                    session.view.user.coins!=0||session.view.user.lp!=0||session.view.user.xp!=0||
+                    (mode=="boxing"?self.score==0:self.correct==0))throw new Exception("Practice simulation failed "+mode+level);
+                foreach(var result in r.results)if(result.reward!=0)throw new Exception("Rewards forbidden in practice");
+                if(mode!="boxing"&&r.players[1].progress<=0)throw new Exception("Inactive practice rival");
+            }
+            Debug.Log("AKILI PRACTICE PASSED 12/12");
         }
     }
 }
