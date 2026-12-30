@@ -1,4 +1,4 @@
-# AKILI ARENA — traceability: audit 45 items, waves 1–8
+# AKILI ARENA — traceability: audit 45 items, waves 1–9
 QA #7 parent f1a1b45e041d2b1003d44589a6d544bdabaf528c. RC5 source candidate, not released.
 Statuses: **LOCAL** = scoped fix covered by local automated regression only; **CANDIDATE** = source change, full verification pending; **OPEN** = unresolved; **GATE** = external/device/owner verification required. None means production acceptance.
 All 45 outstanding items from the owner's December 29 audit are tracked. Preserve no real cash-out, no music, no paid spend without consent, no merge or release without approval. Payment and arcade-v2 features stay off by default.
@@ -24,7 +24,7 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 17 | Online input latency/ack | CANDIDATE: v2 control snapshots sequence/expiry and 100 ms send, 200 ms state polls; HTTP remains, legacy unchanged, no physical network timing. |
 | 18 | Anti-cheat/collusion | CANDIDATE: reject forged movement, old sequence, stale controls, one server wallet; full anti-bot/collusion review remains open. |
 | 19 | Boxing fairness | LOCAL: no score => no ranked reward or points; actual scored defense remains eligible. Two tests. No production change. |
-| 20 | Matchmaking and private rooms | OPEN. |
+| 20 | Matchmaking and private rooms | CANDIDATE: default-off non-economic friendly private create/join, scoped 128-bit invite, expiry and host departure, no public mixing, rate limits, owner-only pre-match code and native UI candidate. Four local HTTP cases; native compile/device and production gate pending. |
 | 21 | Queue expiry feedback | CANDIDATE: existing 20-second idle expiry, closed league and admission-failure reason provided only to affected player; countdown resets below minimum; 3 synthetic HTTP regressions and native bilingual notice. Active inactivity regression also checks HTTP 409 after expiry and exactly two entry charges. Actual Android network interruption remains unverified. |
 | 22 | Resume/restart/multiserver | CANDIDATE: reconnect within idle window retains same queue; after expiry rejoin without previous countdown or fee. Native fallback for vanished queue and 25-second active-forfeit boundary enforced before refresh; restart notices/refund cross-instance architecture still open. |
 | 23 | Economy balancing | GATE: approved economy rules/caps & anti-farming simulation; no change to prizes/fees this wave other than score eligibility. |
@@ -64,3 +64,5 @@ Wave 6: see [PLAYER-ACCESS-PASS.md](PLAYER-ACCESS-PASS.md). 62/62 local Node reg
 Wave 7: [LOCAL-RELEASE-GATE.md](LOCAL-RELEASE-GATE.md) records the repeatable gate and separate RC7 main reconciliation hold. No hosted CI or new build triggered by wave 7.
 
 Wave 8: [RC7-INTEGRATION-PASS.md](RC7-INTEGRATION-PASS.md). Preserves RC7 operational diagnostics and all prior integrated features; no deployment or APK rebuild.
+
+Wave 9: [PRIVATE-ROOMS-PASS.md](PRIVATE-ROOMS-PASS.md), default-off friendly no-economy candidate. No new Unity build or release.

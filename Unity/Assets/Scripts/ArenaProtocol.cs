@@ -6,15 +6,16 @@ namespace AkiliArena {
     [Serializable] public class Athlete { public string id,name,skin; public float progress; public int health,stamina,focus,score,correct,wrong,lane,stepIndex,gateAnswered; public bool finished,forfeit,boost,block,dodge,counter; public RemoteCar car; }
     [Serializable] public class RemoteCar { public float offset,speed,lateralSpeed,nitroSeconds,contactSeconds; public int passed,finishMs,sequence; public bool offRoad; }
     [Serializable] public class RemoteGate { public float distance; public int target; public string[] choices; }
-    [Serializable] public class HealthFeatures { public bool arcadeRacing; }
+    [Serializable] public class HealthFeatures { public bool arcadeRacing,privateRooms; }
     [Serializable] public class ArenaHealth { public HealthFeatures features; }
     [Serializable] public class DriveAction { public string action,roomId,requestId; public int sequence,steering,throttle,brake; public bool boost; }
     [Serializable] public class Gate { public int id; public string target; public string[] choices; public long expires; }
     [Serializable] public class Result { public string id,name; public int rank,reward,correct,score,progress; public bool forfeit,draw,eligible; }
-    [Serializable] public class Room { public string id,mode,status,phase,ruleset; public int track,elapsedMs; public RemoteGate[] gates; public int min,max,round,distance; public bool friendly; public long startAt,started,endsAt,roundEnds; public Athlete[] players; public Gate challenge; public Result[] results; public string[] pattern; }
+    [Serializable] public class Room { public string id,mode,status,phase,ruleset; public int track,elapsedMs; public RemoteGate[] gates; public int min,max,round,distance; public bool friendly,privateRoom; public string privateInvite; public long privateExpiresAt,startAt,started,endsAt,roundEnds; public Athlete[] players; public Gate challenge; public Result[] results; public string[] pattern; }
     [Serializable] public class QueueNotice { public string roomId,reason; public long at; }
     [Serializable] public class State { public HealthFeatures features; public QueueNotice queueNotice; public Profile user; public string token,role,registrationId; public bool verificationRequired; public string[] inventory; public bool dailyClaimed; public long serverTime,dailyResetAt; public Room room; }
     [Serializable] public class Access { public string email,password,name,invite; }
+    [Serializable] public class PrivateJoin { public string code; }
     [Serializable] public class Join { public string mode,eventId,ruleset; public int track; }
     [Serializable] public class LeagueEvent { public string id,title,mode; public long opens,closes; public int friendly; }
     [Serializable] public class Leagues { public LeagueEvent[] events; }

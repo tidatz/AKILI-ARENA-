@@ -17,6 +17,9 @@ namespace AkiliArena {
             if(code==401)return path=="login"?L("Hakiki email na nenosiri.","Check email and password."):L("Muda wa kuingia umeisha. Ingia tena.","Session expired. Sign in again.");
             if(code==429)return L("Subiri dakika moja kisha ujaribu tena.","Wait one minute, then try again.");
             switch(known){
+                case "Private rooms are not enabled.":return L("Vyumba binafsi bado havijafunguliwa.","Private rooms are not enabled yet.");
+                case "Private invitation unavailable.":return L("Mwaliko haupatikani au umeisha.","Invitation unavailable or expired.");
+                case "Private room is full.":return L("Chumba binafsi kimejaa.","Private room is full.");
                 case "A valid player invitation is required.":
                 case "Invitation invalid, expired, or already used.":return L("Hakiki msimbo wa mwaliko; unaweza kuwa umeisha au kutumika.","Check the invitation code; it may be expired or used.");
                 case "Use the secure admin setup page.":return L("Email hii ni ya admin. Tumia akaunti ya mchezaji.","This email is for an admin. Use a player account.");

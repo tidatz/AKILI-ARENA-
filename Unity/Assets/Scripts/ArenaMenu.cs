@@ -38,6 +38,9 @@ namespace AkiliArena {
         }
         readonly System.Collections.Generic.Dictionary<string,Button> onlineTiles=new System.Collections.Generic.Dictionary<string,Button>();
         Text racingTileInfo;
+        Button privateHome,privateCopy,privateJoinButton;
+        InputField privateCode;
+        readonly System.Collections.Generic.List<Button> privateCreateButtons=new System.Collections.Generic.List<Button>();
         readonly System.Collections.Generic.Dictionary<string,Button> sportControls=new System.Collections.Generic.Dictionary<string,Button>();
         void LoadGamePreferences(){
             effectsEnabled=PlayerPrefs.GetInt("ArenaEffects",1)!=0;
@@ -214,6 +217,33 @@ namespace AkiliArena {
                     state?.features==null?Local("Kagua hali ya mbio za online.","Check online racing availability."):
                     Local("4–8 wachezaji • geuza, gasi, breki, nitro.","4–8 players • steer, gas, brake, nitro.");
             }
+        }
+        void RenderPrivateRooms(){
+            Strong(root,Local("Vyumba vya kirafiki","PRIVATE FRIENDLY ROOMS"),34,White,new Vector2(.06f,.745f),new Vector2(.94f,.85f));
+            Strong(root,Local("Hakuna ada, AC, XP au LP. Mwenzako anahitaji msimbo wa mwaliko.","No fees, AC, XP or LP. Your friend needs an invitation code."),20,Muted,new Vector2(.06f,.65f),new Vector2(.94f,.74f));
+            Strong(root,Local("Unda chumba","Create a room"),24,Accent,new Vector2(.06f,.53f),new Vector2(.43f,.63f));
+            privateCreateButtons.Clear();
+            privateCreateButtons.Add(Btn(root,"BOXING",new Vector2(.06f,.40f),new Vector2(.32f,.52f),()=>Post("private-room/create",JsonUtility.ToJson(new Join{mode="boxing"})),true));
+            privateCreateButtons.Add(Btn(root,"SPRINT",new Vector2(.34f,.40f),new Vector2(.60f,.52f),()=>Post("private-room/create",JsonUtility.ToJson(new Join{mode="sprint"})),true));
+            if(state?.features?.arcadeRacing==true)privateCreateButtons.Add(Btn(root,"RACING",new Vector2(.62f,.40f),new Vector2(.94f,.52f),()=>Post("private-room/create",JsonUtility.ToJson(new Join{mode="racing",track=arcadeTrack})),true));
+            privateCode=Field(root,Local("Weka msimbo wa mwaliko","Enter invitation code"),new Vector2(.06f,.24f),new Vector2(.64f,.36f),InputField.ContentType.Standard);privateCode.characterLimit=32;
+            privateJoinButton=Btn(root,Local("Jiunge","Join"),new Vector2(.66f,.24f),new Vector2(.94f,.36f),()=>{
+                var code=privateCode.text.Trim();if(!System.Text.RegularExpressions.Regex.IsMatch(code,"^[a-fA-F0-9]{32}$")){error=Local("Hakiki msimbo wa mwaliko wenye alama 32.","Check the 32-character invitation code.");uiDirty=true;return;}
+                privateCode.text="";Post("private-room/join",JsonUtility.ToJson(new PrivateJoin{code=code}));
+            },true);
+            Btn(root,"Rudi",new Vector2(.35f,.08f),new Vector2(.65f,.20f),()=>Render("home"));
+            RefreshPrivateButtons();
+        }
+        void RefreshPrivateButtons(){
+            bool enabled=OnlineFresh&&state?.features?.privateRooms==true;
+            if(privateHome!=null){privateHome.gameObject.SetActive(state?.features?.privateRooms==true);privateHome.interactable=enabled;}
+            if(screen!="privateRooms")return;
+            foreach(var b in privateCreateButtons)if(b!=null)b.interactable=enabled;
+            if(privateJoinButton!=null)privateJoinButton.interactable=enabled;
+        }
+        void CopyPrivateInvite(){
+            if(!OnlineFresh||state?.room?.privateRoom!=true||state.room.privateInvite==null||state.serverTime>=state.room.privateExpiresAt)return;
+            GUIUtility.systemCopyBuffer=state.room.privateInvite;error=Local("Msimbo umenakiliwa. Mpe rafiki unayemwamini.","Code copied. Share only with a trusted friend.");receivedAt=Time.unscaledTime+6;uiDirty=true;
         }
     }
 }

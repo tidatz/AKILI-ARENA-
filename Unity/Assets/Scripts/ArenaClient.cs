@@ -152,7 +152,7 @@ namespace AkiliArena {
         void Clear() {foreach(Transform child in root){child.gameObject.SetActive(false);Destroy(child.gameObject);} }
         void Render(string page) {
             ResetArcadeInput();
-            if(page!="recovery")recoverySecret=null;if(page!="login")registering=false;screen=page;Clear();leagueJoinButtons.Clear();buyButtons.Clear();equipButtons.Clear();onlineTiles.Clear();sportControls.Clear();sportHealth=null;sportStamina=null;sportFocus=null;sportVitalText=null;wallet=null;status=null;scoreboard=null;challenger=null;
+            if(page!="recovery")recoverySecret=null;if(page!="login")registering=false;screen=page;Clear();leagueJoinButtons.Clear();buyButtons.Clear();equipButtons.Clear();onlineTiles.Clear();privateHome=null;privateCopy=null;privateJoinButton=null;privateCreateButtons.Clear();sportControls.Clear();sportHealth=null;sportStamina=null;sportFocus=null;sportVitalText=null;wallet=null;status=null;scoreboard=null;challenger=null;
             bool match=page=="match";world.SetVisible(match);if(!match){sportFeedback.Reset();StopSportEffects();}
             Application.targetFrameRate=ecoGraphics?30:60;world.SetArcadePerformance(ecoGraphics);
             Screen.sleepTimeout=match||page=="lobby"?SleepTimeout.NeverSleep:SleepTimeout.SystemSetting;
@@ -174,6 +174,7 @@ namespace AkiliArena {
             else if(page=="raceSetup"){RenderRaceSetup();}
             else if(page=="sportSetup"){RenderSportSetup();}
             else if(page=="onlineRaceSetup"){RenderRaceSetup(true);}
+            else if(page=="privateRooms"){RenderPrivateRooms();}
             else if(page=="login"){
                 AccessPanel();
             }else if(page=="verify"){
@@ -183,10 +184,12 @@ namespace AkiliArena {
                 Btn(body,"Thibitisha",new Vector2(.06f,.22f),new Vector2(.94f,.37f),VerifyEmail,true);
                 Btn(body,"Rudi",new Vector2(.20f,.04f),new Vector2(.80f,.17f),()=>{registrationId=null;Render("login");});
             }else if(page=="home"){
-                Btn(root,Local("Jinsi ya kucheza","How to play"),new Vector2(.51f,.715f),new Vector2(.72f,.85f),()=>Render("guide"));
+                privateHome=Btn(root,Local("Chumba binafsi","Private room"),new Vector2(.37f,.715f),new Vector2(.55f,.85f),()=>Render("privateRooms"));
+                privateHome.gameObject.SetActive(state?.features?.privateRooms==true);
+                Btn(root,Local("Jinsi ya kucheza","How to play"),new Vector2(.57f,.715f),new Vector2(.72f,.85f),()=>Render("guide"));
                 Btn(root,Local("MAZOEZI • Bure","PRACTICE • Free"),new Vector2(.735f,.715f),new Vector2(.96f,.85f),OpenPractice,true);
-                Strong(root,T("Chagua mashindano"),36,White,new Vector2(.04f,.75f),new Vector2(.50f,.86f));
-                Strong(root,Local("Ada hukatwa mechi ikianza","Entry charged at match start"),19,Muted,new Vector2(.04f,.70f),new Vector2(.50f,.75f));
+                Strong(root,T("Chagua mashindano"),36,White,new Vector2(.04f,.75f),new Vector2(.35f,.86f));
+                Strong(root,Local("Ada hukatwa mechi ikianza","Entry charged at match start"),19,Muted,new Vector2(.04f,.70f),new Vector2(.35f,.75f));
                 SportTile("SPEED RACING",Local("4–8 wachezaji • Geuza, gasi, breki, nitro.","4–8 players • Steer, gas, brake, nitro."),"racing",.04f,.32f);
                 SportTile("MIND BOXING","1v1 • raundi 3\nBlock, dodge na counter.","boxing",.36f,.64f);
                 SportTile("SPRINT BATTLE","4–8 wachezaji\nFuata rhythm na stamina.","sprint",.68f,.96f);
@@ -235,7 +238,11 @@ namespace AkiliArena {
                 Label(root,ModeName(state?.room?.mode),38,White,new Vector2(.08f,.73f),new Vector2(.92f,.85f),TextAnchor.MiddleCenter);
                 scoreboard=Label(root,"",26,White,new Vector2(.17f,.27f),new Vector2(.83f,.71f),TextAnchor.MiddleCenter);
                 if(practice!=null)Btn(root,"Rudi",new Vector2(.30f,.12f),new Vector2(.70f,.24f),ClosePractice);
-                else Btn(root,"Ondoka kwenye lobby",new Vector2(.30f,.12f),new Vector2(.70f,.24f),()=>LeaveRoom(true,false));
+                else{
+                    Btn(root,"Ondoka kwenye lobby",new Vector2(.30f,.12f),new Vector2(.70f,.24f),()=>LeaveRoom(true,false));
+                    if(state?.room?.privateRoom==true&&!string.IsNullOrEmpty(state.room.privateInvite))
+                        privateCopy=Btn(root,Local("Nakili mwaliko","Copy invitation"),new Vector2(.72f,.12f),new Vector2(.96f,.24f),CopyPrivateInvite,true);
+                }
             }else if(page=="match"){
                 if(IsArcade){RenderArcadeHud();uiDirty=true;return;}
                 var mode=state.room.mode;
@@ -341,6 +348,8 @@ namespace AkiliArena {
                 switch(s.queueNotice.reason){
                     case "idle":error=Local("Umetolewa kwenye foleni kwa kukosa muunganisho. Hakuna AC iliyokatwa. Jiunge tena.","Queue expired after disconnection. No entry AC deducted. Rejoin.");break;
                     case "event_closed":error=Local("Ligi imefungwa kabla ya mechi. Hakuna AC iliyokatwa.","League closed before the match. No entry AC deducted.");break;
+                    case "private_closed":error=Local("Chumba binafsi kimefungwa. Hakuna AC iliyokatwa.","Private room closed. No AC deducted.");break;
+                    case "private_expired":error=Local("Mwaliko umeisha. Hakuna AC iliyokatwa.","Private invitation expired. No AC deducted.");break;
                     case "balance":error=Local("AC haitoshi kuanza mechi. Hakuna AC iliyokatwa kwenye mechi hii.","Not enough AC to start. No entry AC deducted for this match.");break;
                     default:error=Local("Foleni imefungwa kabla ya mechi. Jiunge tena.","Queue closed before the match. Rejoin.");break;
                 }
@@ -368,12 +377,13 @@ namespace AkiliArena {
             var r=state.room;
             string desired=r==null?"home":r.status=="done"?"results":r.status=="active"?"match":"lobby";
             if(screen=="onlineRaceSetup"&&r==null)return;
+            if(screen=="privateRooms"&&r==null){if(state.features?.privateRooms!=true){Render("home");return;}RefreshPrivateButtons();return;}
             if(screen=="leagues"&&r==null){UpdateLeagueButtons();return;}
             if(screen=="shop"&&r==null){UpdateShop();return;}
             if(screen=="login"||screen=="settings"&&r==null||screen=="guide"&&r==null||screen=="confirmLeave"&&desired=="match"||r==null&&(screen=="shop"||screen=="leaderboard"||screen=="leagues"||screen=="leagueRanks"||screen=="account"||screen=="password"||screen=="delete"||screen=="recovery"))return;
             if(screen!=desired){Render(desired);return;}
             if(r==null){
-                if(screen=="home")RefreshOnlineTiles();
+                if(screen=="home"){RefreshOnlineTiles();RefreshPrivateButtons();}
                 if(screen=="home"&&dailyButton!=null&&dailyButton.interactable==state.dailyClaimed){
                     dailyButton.interactable=!state.dailyClaimed;
                     dailyButton.GetComponentInChildren<Text>().text=state.dailyClaimed?Local("Umepokea","Claimed"):Local("Zawadi","Daily reward");
@@ -412,8 +422,10 @@ namespace AkiliArena {
                 string wait=need==0?Local("Tunajiandaa","Getting ready"):Local("Wanaohitajika zaidi • ","Still needed • ")+need;
                 string clock=r.status=="countdown"?T("Kuanzia: ")+Math.Max(0,(r.startAt-state.serverTime+999)/1000)+"s":wait;
                 scoreboard.text=r.players.Length+" / "+r.max+" "+T("wachezaji")+"   •   "+clock+"\n"+
-                    (r.friendly?T("Kirafiki • bila coins"):Local("10 AC mechi ikianza","10 AC at match start"))+"\n\n"+
+                    (r.privateRoom?Local("Binafsi • bila AC/XP/LP","Private • no AC/XP/LP"):r.friendly?T("Kirafiki • bila coins"):Local("10 AC mechi ikianza","10 AC at match start"))+"\n\n"+
                     string.Join("  •  ",r.players.Select(p=>p.name))+"\n\n"+Tip(r.mode);
+                if(r.privateRoom&&!string.IsNullOrEmpty(r.privateInvite))scoreboard.text+="\n"+Local("Mwaliko: nakili na mpe rafiki. Unaisha baada ya ","Invitation: copy and share with a friend. Expires in ")+Math.Max(0,(r.privateExpiresAt-state.serverTime+999)/1000)+"s";
+                if(privateCopy!=null)privateCopy.interactable=OnlineFresh&&!string.IsNullOrEmpty(r.privateInvite)&&state.serverTime<r.privateExpiresAt;
             }
             if(screen=="results"&&scoreboard!=null&&r.results!=null&&r.ruleset=="arcade-v2"){scoreboard.text=string.Join("\n",r.results.Select(p=>"#"+p.rank+"  "+p.name+" • "+p.correct+"/"+ArcadeRaceDrive.GateCount+" • +"+p.reward+" AC"));return;}
             if(screen=="results"&&scoreboard!=null&&r.results!=null)scoreboard.text=string.Join("\n",r.results.Select(p=>"#"+p.rank+"   "+p.name+"   +"+p.reward+" AC"+(p.forfeit?"  (forfeit)":!p.eligible?"  (inactive)":"")));
