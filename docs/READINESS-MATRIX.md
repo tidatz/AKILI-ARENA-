@@ -1,4 +1,4 @@
-# AKILI ARENA — traceability: audit 45 items, waves 1–9
+# AKILI ARENA — traceability: audit 45 items, waves 1–10
 QA #7 parent f1a1b45e041d2b1003d44589a6d544bdabaf528c. RC5 source candidate, not released.
 Statuses: **LOCAL** = scoped fix covered by local automated regression only; **CANDIDATE** = source change, full verification pending; **OPEN** = unresolved; **GATE** = external/device/owner verification required. None means production acceptance.
 All 45 outstanding items from the owner's December 29 audit are tracked. Preserve no real cash-out, no music, no paid spend without consent, no merge or release without approval. Payment and arcade-v2 features stay off by default.
@@ -29,14 +29,14 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 22 | Resume/restart/multiserver | CANDIDATE: reconnect within idle window retains same queue; after expiry rejoin without previous countdown or fee. Native fallback for vanished queue and 25-second active-forfeit boundary enforced before refresh; restart notices/refund cross-instance architecture still open. |
 | 23 | Economy balancing | GATE: approved economy rules/caps & anti-farming simulation; no change to prizes/fees this wave other than score eligibility. |
 | 24 | Daily reset clarity | LOCAL for API UTC reset metadata, tested rollover; native shows local next reset when claimed, compile/device pending. |
-| 25 | Leaderboards/seasons | OPEN. |
+| 25 | Leaderboards/seasons | CANDIDATE: default-off confirmed current UTC-month LP projection, no economy or reset changes, shared ties and native view. Five local HTTP tests; full Unity/staging, historical finalization and season business rules remain open. |
 | 26 | League availability & management | CANDIDATE: dynamic native Join refresh and idempotent audited creation; server duplicate schedule regression passed; edit/cancel & actual native QA outstanding. |
 | 27 | Verified email and recovery | CANDIDATE: web verification branch supported, server existing verified mode mock tests pass; production mailer remains off/unverified. |
 | 28 | Invite/verified cross-channel signup | CANDIDATE: native optional invitation field, web invite and verification; browser/device runtime outstanding. |
 | 29 | Secure durable sessions | CANDIDATE: native local request session/snapshot leases suppress stale callbacks and pre-mutation polls; pause/resume invalidates old state poll; freshness gates online controls. Server rotation tests retained. No insecure persisted bearer token; secure durable device storage and actual Android resume tests still open. |
 | 30 | Offline local logout | CANDIDATE: clear local token immediately, best-effort old-session revoke with honest status; native compile/device pending. |
 | 31 | Deletion queue/status | LOCAL: deletion-review displayed distinctly; restore/suspend denied, financial record preserved. Final deletion decision and legal retention workflow still open. |
-| 32 | Admin MFA/roles | OPEN; authorization freshly rechecked after async body for three admin operations. |
+| 32 | Admin MFA/roles | OPEN: existing admin role and authorization rechecks preserved; proposed least-privilege matrix, enrollment/recovery and test gates documented in ADMIN-ACCESS-PLAN.md. No MFA or role change without owner-approved staging. |
 | 33 | Auth abuse controls | LOCAL: per-account login throttle and expiry regression; shared proxy and external load/security still open. |
 | 34 | Audit/data pagination | LOCAL: integrated API bounded pagination on six admin panels, stable ID tie-breaks, access denial, read-only assertions and DOM-controller older-record navigation + auth-expiry cleanup. Real browser/staging pending; live offset pages may shift under concurrent writes. |
 | 35 | Approved privacy/retention/support | GATE: owner-approved policy and designated contact required. |
@@ -66,3 +66,5 @@ Wave 7: [LOCAL-RELEASE-GATE.md](LOCAL-RELEASE-GATE.md) records the repeatable ga
 Wave 8: [RC7-INTEGRATION-PASS.md](RC7-INTEGRATION-PASS.md). Preserves RC7 operational diagnostics and all prior integrated features; no deployment or APK rebuild.
 
 Wave 9: [PRIVATE-ROOMS-PASS.md](PRIVATE-ROOMS-PASS.md), default-off friendly no-economy candidate. No new Unity build or release.
+
+Wave 10: [MONTHLY-RANKS-PASS.md](MONTHLY-RANKS-PASS.md) and [ADMIN-ACCESS-PLAN.md](ADMIN-ACCESS-PLAN.md). New monthly standings are disabled; admin MFA/roles remain an owner gate. No new build, deployment or production data change.

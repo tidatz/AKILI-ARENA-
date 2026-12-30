@@ -6,7 +6,7 @@ namespace AkiliArena {
     [Serializable] public class Athlete { public string id,name,skin; public float progress; public int health,stamina,focus,score,correct,wrong,lane,stepIndex,gateAnswered; public bool finished,forfeit,boost,block,dodge,counter; public RemoteCar car; }
     [Serializable] public class RemoteCar { public float offset,speed,lateralSpeed,nitroSeconds,contactSeconds; public int passed,finishMs,sequence; public bool offRoad; }
     [Serializable] public class RemoteGate { public float distance; public int target; public string[] choices; }
-    [Serializable] public class HealthFeatures { public bool arcadeRacing,privateRooms; }
+    [Serializable] public class HealthFeatures { public bool arcadeRacing,privateRooms,monthlyRanks; }
     [Serializable] public class ArenaHealth { public HealthFeatures features; }
     [Serializable] public class DriveAction { public string action,roomId,requestId; public int sequence,steering,throttle,brake; public bool boost; }
     [Serializable] public class Gate { public int id; public string target; public string[] choices; public long expires; }
@@ -33,6 +33,8 @@ namespace AkiliArena {
     [Serializable] public class InputResult { public bool accepted; public string roomId; public int stepIndex,sequence; }
     [Serializable] public class Failure { public string error; }
     [Serializable] public class Rankings { public Profile[] players; }
+    [Serializable] public class MonthlyRank { public string name; public long lp; public int rank; }
+    [Serializable] public class MonthlyRanks { public string period,basis; public long starts,ends; public MonthlyRank[] players; }
 
     public static class ArenaConfig {
         public static string Endpoint {

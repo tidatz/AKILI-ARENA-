@@ -125,6 +125,8 @@ static class Program {
         Assert(ArenaAccessPolicy.Message("account/verify",400,"Invalid or expired verification code.",true).Contains("expired"),"Expired verification guidance");
         Assert(ArenaAccessPolicy.Message("state",401,null,false).Contains("Ingia tena"),"Session expiry offers sign in");
         Assert(!new HealthFeatures().privateRooms,"Private rooms fail closed in older health/state responses");
+        Assert(!new HealthFeatures().monthlyRanks,"Monthly rankings fail closed in older health/state responses");
+        Assert(new MonthlyRank{lp=long.MaxValue,rank=1}.lp==long.MaxValue,"Monthly rank LP uses 64-bit storage");
         Assert(ArenaAccessPolicy.Message("private-room/join",404,"Private invitation unavailable.",true).Contains("expired"),"Expired or unknown private invite has safe shared message");
         Assert(ArenaAccessPolicy.Message("private-room/create",503,"Private rooms are not enabled.",false).Contains("havijafunguliwa"),"Disabled private mode localized");
         Console.WriteLine(checks+" checks passed.");

@@ -297,9 +297,15 @@ namespace AkiliArena {
                 scoreboard=Label(root,"Inapakia...",25,White,new Vector2(.16f,.25f),new Vector2(.84f,.71f),TextAnchor.MiddleCenter);
                 Btn(root,"Rudi",new Vector2(.30f,.10f),new Vector2(.70f,.22f),()=>{Render("leagues");ShowLeaguePage();});
             }else if(page=="leaderboard"){
-                Label(root,Local("Viwango vya ligi","League Leaderboard"),34,White,new Vector2(.10f,.74f),new Vector2(.90f,.86f),TextAnchor.MiddleCenter);
-                scoreboard=Label(root,"Inapakia...",24,White,new Vector2(.16f,.25f),new Vector2(.84f,.72f),TextAnchor.MiddleCenter);
-                Btn(root,"Rudi",new Vector2(.30f,.10f),new Vector2(.70f,.22f),()=>Render("home"));
+                Label(root,Local("Viwango vya jumla","All-time Leaderboard"),34,White,new Vector2(.10f,.74f),new Vector2(.90f,.86f),TextAnchor.MiddleCenter);
+                scoreboard=Label(root,Local("Inapakia...","Loading..."),24,White,new Vector2(.16f,.31f),new Vector2(.84f,.72f),TextAnchor.MiddleCenter);
+                if(state?.features?.monthlyRanks==true)Btn(root,Local("Mwezi huu (UTC)","This month (UTC)"),new Vector2(.25f,.21f),new Vector2(.75f,.30f),()=>{Render("monthlyRanks");StartCoroutine(LoadMonthlyRanks(scoreboard));});
+                Btn(root,Local("Rudi","Back"),new Vector2(.30f,.10f),new Vector2(.70f,.20f),()=>Render("home"));
+            }else if(page=="monthlyRanks"){
+                Label(root,Local("Viwango vya mwezi","Monthly leaderboard"),34,White,new Vector2(.10f,.74f),new Vector2(.90f,.86f),TextAnchor.MiddleCenter);
+                scoreboard=Label(root,Local("Inapakia...","Loading..."),24,White,new Vector2(.09f,.26f),new Vector2(.91f,.73f),TextAnchor.MiddleCenter);
+                scoreboard.resizeTextForBestFit=true;scoreboard.resizeTextMinSize=14;scoreboard.resizeTextMaxSize=24;
+                Btn(root,Local("Rudi","Back"),new Vector2(.30f,.10f),new Vector2(.70f,.22f),()=>{Render("leaderboard");StartCoroutine(LoadRanks());});
             }
             uiDirty=true;
         }
@@ -378,9 +384,10 @@ namespace AkiliArena {
             string desired=r==null?"home":r.status=="done"?"results":r.status=="active"?"match":"lobby";
             if(screen=="onlineRaceSetup"&&r==null)return;
             if(screen=="privateRooms"&&r==null){if(state.features?.privateRooms!=true){Render("home");return;}RefreshPrivateButtons();return;}
+            if(screen=="monthlyRanks"&&r==null&&state.features?.monthlyRanks!=true){Render("leaderboard");StartCoroutine(LoadRanks());return;}
             if(screen=="leagues"&&r==null){UpdateLeagueButtons();return;}
             if(screen=="shop"&&r==null){UpdateShop();return;}
-            if(screen=="login"||screen=="settings"&&r==null||screen=="guide"&&r==null||screen=="confirmLeave"&&desired=="match"||r==null&&(screen=="shop"||screen=="leaderboard"||screen=="leagues"||screen=="leagueRanks"||screen=="account"||screen=="password"||screen=="delete"||screen=="recovery"))return;
+            if(screen=="login"||screen=="settings"&&r==null||screen=="guide"&&r==null||screen=="confirmLeave"&&desired=="match"||r==null&&(screen=="shop"||screen=="leaderboard"||screen=="monthlyRanks"||screen=="leagues"||screen=="leagueRanks"||screen=="account"||screen=="password"||screen=="delete"||screen=="recovery"))return;
             if(screen!=desired){Render(desired);return;}
             if(r==null){
                 if(screen=="home"){RefreshOnlineTiles();RefreshPrivateButtons();}
@@ -505,7 +512,26 @@ namespace AkiliArena {
         IEnumerator LoadEventRanks(LeagueEvent e){yield return Request("league-ranks?id="+UnityWebRequest.EscapeURL(e.id),null,raw=>{
             var ranks=JsonUtility.FromJson<Rankings>(raw);if(screen=="leagueRanks"&&selectedEvent?.id==e.id&&scoreboard!=null)scoreboard.text=string.Join("\n",(ranks?.players??Array.Empty<Profile>()).Take(8).Select((p,i)=>"#"+(i+1)+"  "+p.name+"   "+p.lp+" pts"));
         },()=>{});}
-        IEnumerator LoadRanks(){yield return Request("leaderboard",null,raw=>{var ranks=JsonUtility.FromJson<Rankings>(raw);if(screen=="leaderboard"&&scoreboard!=null)scoreboard.text=string.Join("\n",(ranks.players??Array.Empty<Profile>()).Take(8).Select((p,i)=>"#"+(i+1)+"  "+p.name+"   "+p.lp+" LP"));},()=>{});}
+        IEnumerator LoadMonthlyRanks(Text target){
+            bool loaded=false;
+            yield return Request("monthly-ranks",null,raw=>{
+                var ranks=JsonUtility.FromJson<MonthlyRanks>(raw);
+                if(screen!="monthlyRanks"||scoreboard!=target||target==null)return;
+                if(ranks==null||ranks.basis!="match-start-utc"||string.IsNullOrEmpty(ranks.period)||ranks.players==null)return;
+                target.text=ranks.period+" UTC\n"+Local("Mechi kwa muda wa kuanza; LP pekee","By match start time; LP only")+"\n\n"+
+                    (ranks.players.Length==0?Local("Hakuna alama zilizothibitishwa bado.","No confirmed points yet."):string.Join("\n",ranks.players.Take(8).Select(p=>"#"+p.rank+"  "+p.name+"  "+p.lp+" LP")));
+                loaded=true;
+            },()=>{if(!loaded&&screen=="monthlyRanks"&&target!=null&&scoreboard==target)target.text=Local("Viwango havipatikani. Rudi ujaribu tena.","Rankings unavailable. Go back and retry.");});
+        }
+        IEnumerator LoadRanks(){
+            var target=scoreboard;bool loaded=false;
+            yield return Request("leaderboard",null,raw=>{
+                var ranks=JsonUtility.FromJson<Rankings>(raw);
+                if(screen!="leaderboard"||target==null||target!=scoreboard||ranks?.players==null)return;
+                target.text=ranks.players.Length==0?Local("Hakuna viwango bado.","No rankings yet."):string.Join("\n",ranks.players.Take(8).Select((p,i)=>"#"+(i+1)+"  "+p.name+"   "+p.lp+" LP"));
+                loaded=true;
+            },()=>{if(!loaded&&screen=="leaderboard"&&target!=null&&scoreboard==target)target.text=Local("Viwango havipatikani. Rudi ujaribu tena.","Rankings unavailable. Go back and retry.");});
+        }
         void Logout(){
             var oldToken=token;var oldEndpoint=endpoint;
             ResetSessionFence();token="";state=null;liveDrive=null;liveDriveRoom="";nextPoll=0;error=Local("Umetoka kwenye kifaa hiki.","Signed out on this device.");Render("login");

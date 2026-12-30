@@ -60,7 +60,7 @@ const tokenFrom = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorizatio
 const publicUser = u => ({id:u.id,name:u.name,coins:u.coins,xp:u.xp,lp:u.lp,skin:u.skin,league:u.lp>=1000?'Diamond':u.lp>=500?'Gold':u.lp>=150?'Silver':'Bronze'});
 const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'};
 
-export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/arena.sqlite'), fast=false, clock=Date.now, adminEmail=process.env.ARENA_ADMIN_EMAIL, adminInvite=process.env.ARENA_ADMIN_INVITE, registrationMode=process.env.ARENA_REGISTRATION_MODE||'open', mailer=new ArenaMailer(), payments=new Abliner(), arcadeEnabled=process.env.ARENA_ARCADE_V2_ENABLED==='1', privateRoomsEnabled=process.env.ARENA_PRIVATE_ROOMS_ENABLED==='1' }={}) {
+export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/arena.sqlite'), fast=false, clock=Date.now, adminEmail=process.env.ARENA_ADMIN_EMAIL, adminInvite=process.env.ARENA_ADMIN_INVITE, registrationMode=process.env.ARENA_REGISTRATION_MODE||'open', mailer=new ArenaMailer(), payments=new Abliner(), arcadeEnabled=process.env.ARENA_ARCADE_V2_ENABLED==='1', privateRoomsEnabled=process.env.ARENA_PRIVATE_ROOMS_ENABLED==='1', monthlyRanksEnabled=process.env.ARENA_MONTHLY_RANKS_ENABLED==='1' }={}) {
   if(!['open','invite','verified'].includes(registrationMode))throw Error('Invalid registration mode.');
   if(registrationMode==='verified'&&!mailer.enabled)throw Error('Verified registration requires a configured transactional email provider.');
   if(dbPath!==':memory:') mkdirSync(dirname(dbPath),{recursive:true});
@@ -344,9 +344,9 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
     const profile=publicUser(u),inventory=db.prepare('SELECT item_id FROM inventory WHERE user_id=?').all(id).map(x=>x.item_id);
     const date=new Date(now).toISOString().slice(0,10),dailyResetAt=Date.parse(date+'T00:00:00Z')+86400000,dailyClaimed=!!db.prepare('SELECT 1 FROM ledger WHERE id=?').get('daily:'+id+':'+date);
     const notice=queueNotices.get(id);
-    if(!r)return {user:profile,inventory,dailyClaimed,dailyResetAt,features:{arcadeRacing:arcadeEnabled,privateRooms:privateRoomsEnabled},room:null,serverTime:now,...(notice&&now-notice.at<noticeLifetime?{queueNotice:notice}:{})};
+    if(!r)return {user:profile,inventory,dailyClaimed,dailyResetAt,features:{arcadeRacing:arcadeEnabled,privateRooms:privateRoomsEnabled,monthlyRanks:monthlyRanksEnabled},room:null,serverTime:now,...(notice&&now-notice.at<noticeLifetime?{queueNotice:notice}:{})};
     const ps=[...r.players.values()].map(p=>({id:p.id,name:p.name,skin:p.skin,progress:Math.round(p.progress*100)/100,health:Math.round(p.health),stamina:Math.round(p.stamina),focus:Math.round(p.focus),score:p.score,correct:p.correct,wrong:p.wrong,lane:p.lane,finished:p.finished!==null,forfeit:p.forfeit,boost:now<p.boostUntil,block:now<p.defenseUntil,dodge:now<p.dodgeUntil,counter:now<p.counterUntil,stepIndex:p.stepIndex,gateAnswered:p.gateAnswered,...(p.car?{car:carView(p.car)}:{})}));
-    return {user:profile,inventory,dailyClaimed,dailyResetAt,features:{arcadeRacing:arcadeEnabled,privateRooms:privateRoomsEnabled},serverTime:now,room:{id:r.id,mode:r.mode,eventId:r.eventId,friendly:r.friendly,...(r.privateRoom?{privateRoom:true,privateExpiresAt:r.privateExpiresAt,...(r.privateHost===id&&waiting(r)&&r.privateInvite?{privateInvite:r.privateInvite}:{})}:{}),status:r.status,players:ps,min:MODE[r.mode].min,max:MODE[r.mode].max,distance:r.arcade?ARCADE_DISTANCE:MODE[r.mode].distance,ruleset:r.ruleset,track:r.track,...(r.arcade?{gates:r.arcade.gates,elapsedMs:r.arcade.elapsed}:{}),startAt:r.startAt,started:r.started,endsAt:r.endsAt,challenge:r.challenge,round:r.round,phase:r.phase,roundEnds:r.roundEnds,results:r.results,pattern:r.pattern}};
+    return {user:profile,inventory,dailyClaimed,dailyResetAt,features:{arcadeRacing:arcadeEnabled,privateRooms:privateRoomsEnabled,monthlyRanks:monthlyRanksEnabled},serverTime:now,room:{id:r.id,mode:r.mode,eventId:r.eventId,friendly:r.friendly,...(r.privateRoom?{privateRoom:true,privateExpiresAt:r.privateExpiresAt,...(r.privateHost===id&&waiting(r)&&r.privateInvite?{privateInvite:r.privateInvite}:{})}:{}),status:r.status,players:ps,min:MODE[r.mode].min,max:MODE[r.mode].max,distance:r.arcade?ARCADE_DISTANCE:MODE[r.mode].distance,ruleset:r.ruleset,track:r.track,...(r.arcade?{gates:r.arcade.gates,elapsedMs:r.arcade.elapsed}:{}),startAt:r.startAt,started:r.started,endsAt:r.endsAt,challenge:r.challenge,round:r.round,phase:r.phase,roundEnds:r.roundEnds,results:r.results,pattern:r.pattern}};
   }
   function sessionValid(hash,id){
     return !!hash&&!!db.prepare('SELECT 1 FROM sessions s WHERE s.hash=? AND s.user_id=? AND s.expires>? AND NOT EXISTS(SELECT 1 FROM moderation m WHERE m.user_id=s.user_id) AND NOT EXISTS(SELECT 1 FROM deletion_requests d WHERE d.user_id=s.user_id)').get(hash,id,clock());
@@ -413,7 +413,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           if(code>=500)countOperation('server',code);
         });
         if(method==='POST')safeOrigin(req);
-        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.7',checkoutEnabled:Boolean(payments.enabled),setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled,features:{arcadeRacing:arcadeEnabled,privateRooms:privateRoomsEnabled}});
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.7',checkoutEnabled:Boolean(payments.enabled),setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled,features:{arcadeRacing:arcadeEnabled,privateRooms:privateRoomsEnabled,monthlyRanks:monthlyRanksEnabled}});
         if(path==='/api/register'&&method==='POST'){
           limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
           if(typeof d.name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name)||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
@@ -631,6 +631,29 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
             try{remote=await payments.lookup(order.id)}catch{throw fail(503,'Hali ya malipo haijapatikana. Usilipe tena.')}
             if(remote)transact(()=>settleOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(order.id),remote))}
           const updated=db.prepare('SELECT id,status,amount,coins,currency FROM orders WHERE id=?').get(order.id);return json(res,200,updated);
+        }
+        // Monthly standings are a read-only projection, never an economy adjustment.
+        // Use the recorded match start time: no completion timestamp exists in legacy rows.
+        if(path==='/api/monthly-ranks'&&method==='GET'){
+          if(!monthlyRanksEnabled)throw fail(404,'Monthly rankings are not enabled.');
+          if(url.search)throw fail(400,'Only the current UTC month is available.');
+          limited('monthly-ranks:'+id,30);
+          const now=new Date(clock()), year=now.getUTCFullYear(), month=now.getUTCMonth();
+          const starts=Date.UTC(year,month,1),ends=Date.UTC(year,month+1,1);
+          const rows=db.prepare(`SELECT u.name,SUM(mp.lp) lp FROM matches m
+            JOIN match_points mp ON mp.match_id=m.id
+            JOIN entries e ON e.match_id=mp.match_id AND e.user_id=mp.user_id
+            JOIN users u ON u.id=mp.user_id JOIN credentials c ON c.user_id=u.id
+            WHERE m.status='done' AND m.created>=? AND m.created<? AND m.created<=?
+            AND m.mode IN ('racing','boxing','sprint') AND mp.lp>0 AND e.fee>0
+            AND e.rank>0 AND e.reward IS NOT NULL AND c.role='player'
+            AND NOT EXISTS(SELECT 1 FROM match_events me JOIN friendly_events f ON f.event_id=me.event_id WHERE me.match_id=m.id)
+            AND NOT EXISTS(SELECT 1 FROM moderation mo WHERE mo.user_id=u.id)
+            AND NOT EXISTS(SELECT 1 FROM deletion_requests dr WHERE dr.user_id=u.id)
+            GROUP BY u.id ORDER BY lp DESC,u.id ASC LIMIT 50`).all(starts,ends,now.getTime());
+          let rank=0,previous=null;
+          const players=rows.map((row,i)=>{if(row.lp!==previous){rank=i+1;previous=row.lp}return {name:row.name,lp:row.lp,rank}});
+          return json(res,200,{period:new Date(starts).toISOString().slice(0,7),starts,ends,basis:'match-start-utc',players});
         }
         touch(id);
         if(path==='/api/events'&&method==='GET'){
