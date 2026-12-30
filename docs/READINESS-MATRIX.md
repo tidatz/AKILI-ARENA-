@@ -1,4 +1,4 @@
-# AKILI ARENA — traceability: audit 45 items, waves 1–7
+# AKILI ARENA — traceability: audit 45 items, waves 1–8
 QA #7 parent f1a1b45e041d2b1003d44589a6d544bdabaf528c. RC5 source candidate, not released.
 Statuses: **LOCAL** = scoped fix covered by local automated regression only; **CANDIDATE** = source change, full verification pending; **OPEN** = unresolved; **GATE** = external/device/owner verification required. None means production acceptance.
 All 45 outstanding items from the owner's December 29 audit are tracked. Preserve no real cash-out, no music, no paid spend without consent, no merge or release without approval. Payment and arcade-v2 features stay off by default.
@@ -43,7 +43,7 @@ All 45 outstanding items from the owner's December 29 audit are tracked. Preserv
 | 36 | Provider verification | GATE: no actual payments; disabled local fixture. |
 | 37 | Native store billing | GATE: separate authorized merchant and platform access, no cash-out. |
 | 38 | Operations dashboard | CANDIDATE: distinguish deletion states, league duplication guard, audit; integrated main helpdesk/operations retained, all six admin lists paginated with local API/view tests. Broader alert/on-call/runtime operations open. |
-| 39 | Backup/restore & monitoring | GATE: integrated RC6 main verified recovery rotation and isolated restore tests pass; independent RC7 main advanced with aggregate operational counters, not integrated or production-verified. Actual production backup/restore and monitoring unverified. |
+| 39 | Backup/restore & monitoring | GATE: integrated RC6 main verified recovery rotation and isolated restore tests pass; RC7 aggregate operational counters integrated into isolated candidate with pagination, retention and auth-expiry tests; not production-verified. Actual production backup/restore and monitoring unverified. |
 | 40 | Live signed-in/physical/capacity tests | GATE: production not modified; local test suite and 4-client local HTTP race only. |
 | 41 | Release/QA signing | GATE: QA7 preserved; approved free QA8 succeeded for prior revision 8bc1331; APK archive integrity and hash verified, no physical play test. Waves 3–5 not included; integrated Unity compile/signing/upgrade test pending. |
 | 42 | Versioning | CANDIDATE: RC5 version/build code10 in source; signing/upgrade compatibility untested. |
@@ -62,3 +62,5 @@ Wave 5: see [SPORT-FEEDBACK-PASS.md](SPORT-FEEDBACK-PASS.md). 59/59 Node regress
 Wave 6: see [PLAYER-ACCESS-PASS.md](PLAYER-ACCESS-PASS.md). 62/62 local Node regressions, 88/88 portable C# checks, 17 source syntax parses. No new Unity compile or production deployment.
 
 Wave 7: [LOCAL-RELEASE-GATE.md](LOCAL-RELEASE-GATE.md) records the repeatable gate and separate RC7 main reconciliation hold. No hosted CI or new build triggered by wave 7.
+
+Wave 8: [RC7-INTEGRATION-PASS.md](RC7-INTEGRATION-PASS.md). Preserves RC7 operational diagnostics and all prior integrated features; no deployment or APK rebuild.

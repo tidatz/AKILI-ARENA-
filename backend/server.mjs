@@ -92,12 +92,21 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
     CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL,target TEXT NOT NULL,detail TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_audit_time ON audit(created DESC);
     CREATE INDEX IF NOT EXISTS idx_users_rank ON users(lp DESC,xp DESC);
+    CREATE TABLE IF NOT EXISTS operation_counts(minute INTEGER NOT NULL,kind TEXT NOT NULL,code INTEGER NOT NULL,n INTEGER NOT NULL,PRIMARY KEY(minute,kind,code));
+    CREATE INDEX IF NOT EXISTS idx_match_created ON matches(created);
     CREATE INDEX IF NOT EXISTS idx_entries_user ON entries(user_id,match_id);
     CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id,status);
     CREATE INDEX IF NOT EXISTS idx_events_dates ON league_events(closes,opens);
     CREATE INDEX IF NOT EXISTS idx_sessions_expire ON sessions(expires);
   `);
   function transact(fn){db.exec('BEGIN IMMEDIATE');try{const x=fn();db.exec('COMMIT');return x}catch(e){db.exec('ROLLBACK');throw e}}
+  // Fixed categories only. Never store request input, identifiers or URLs.
+  const bump=db.prepare('INSERT INTO operation_counts VALUES(?,?,?,?) ON CONFLICT(minute,kind,code) DO UPDATE SET n=n+excluded.n');
+  function countOperation(kind,code,n=1){
+    if(!n)return;
+    try{bump.run(Math.floor(clock()/60000),kind,code,n)}
+    catch{console.error('Arena counter unavailable')}
+  }
   const getUser=id=>db.prepare('SELECT * FROM users WHERE id=?').get(id);
   const suspended=id=>!!db.prepare('SELECT 1 FROM moderation WHERE user_id=? UNION SELECT 1 FROM deletion_requests WHERE user_id=?').get(id,id);
   function audit(actor,action,target,detail){db.prepare('INSERT INTO audit VALUES(?,?,?,?,?,?)').run(randomUUID(),actor,action,target,detail,clock())}
@@ -185,6 +194,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
       db.prepare('UPDATE users SET xp=xp+?,lp=MAX(0,lp+?) WHERE id=?').run(r.friendly||!p.eligible?0:10,lp,p.id);db.prepare('INSERT INTO match_points VALUES(?,?,?)').run(r.id,p.id,lp);if(r.eventId)db.prepare('INSERT INTO event_points VALUES(?,?,?)').run(r.id,p.id,points);
       db.prepare('UPDATE entries SET rank=?,reward=? WHERE match_id=? AND user_id=?').run(p.rank,p.reward,r.id,p.id)}
       db.prepare("UPDATE matches SET status='done' WHERE id=?").run(r.id)});
+    countOperation('forfeit',0,ps.filter(p=>p.forfeit).length);
     r.status='done';r.finishedAt=now;r.results=results;
   }
   function applyInput(id,data){
@@ -279,7 +289,7 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
         if(now>=r.endsAt)finish(r,now);
       }else if(now-r.finishedAt>5*60_000){for(const id of r.players.keys())if(membership.get(id)===r.id)membership.delete(id);rooms.delete(r.id)}
     }
-    if(now-lastMaintenance>=60000){lastMaintenance=now;db.prepare('DELETE FROM sessions WHERE expires<=?').run(now);db.prepare('DELETE FROM pending_registration WHERE expires<=?').run(now);db.prepare('DELETE FROM recovery_codes WHERE expires<=?').run(now);db.prepare('DELETE FROM access_invites WHERE expires<=?').run(now);for(const [key,v] of rate)if(now-v.t>120000)rate.delete(key);for(const [id,n] of queueNotices)if(now-n.at>=noticeLifetime)queueNotices.delete(id);}
+    if(now-lastMaintenance>=60000){lastMaintenance=now;db.prepare("DELETE FROM operation_counts WHERE minute<=?").run(Math.floor(now/60000)-1440);db.prepare('DELETE FROM sessions WHERE expires<=?').run(now);db.prepare('DELETE FROM pending_registration WHERE expires<=?').run(now);db.prepare('DELETE FROM recovery_codes WHERE expires<=?').run(now);db.prepare('DELETE FROM access_invites WHERE expires<=?').run(now);for(const [key,v] of rate)if(now-v.t>120000)rate.delete(key);for(const [id,n] of queueNotices)if(now-n.at>=noticeLifetime)queueNotices.delete(id);}
     for(const [id,stream] of connections){if(stream.res.destroyed){connections.delete(id);continue}if(!sessionValid(stream.hash,id)){connections.delete(id);stream.res.end();continue}touch(id);const payload=JSON.stringify(snapshot(id));if(!stream.res.write('data: '+payload+'\n\n')){stream.res.end();connections.delete(id)}}
   }
   function snapshot(id){
@@ -349,8 +359,14 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
     try{
       const url=new URL(req.url,'http://arena.local'),path=url.pathname,method=req.method;
       if(path.startsWith('/api/')){
+        const mobileAccess=method==='POST'&&unityClient(req)&&['/api/login','/api/register','/api/account/verify'].includes(path);
+        res.once('finish',()=>{
+          const code=res.statusCode;
+          if(mobileAccess)countOperation(path.split('/').pop(),code);
+          if(code>=500)countOperation('server',code);
+        });
         if(method==='POST')safeOrigin(req);
-        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.6',checkoutEnabled:Boolean(payments.enabled),setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled,features:{arcadeRacing:arcadeEnabled}});
+        if(path==='/api/health'&&method==='GET')return json(res,200,{ok:true,version:'1.0.0-rc.7',checkoutEnabled:Boolean(payments.enabled),setupAvailable:Boolean(adminInvite&&adminInvite.length>=32&&!db.prepare("SELECT 1 FROM credentials WHERE role='admin'").get()),registrationMode,emailRecovery:mailer.enabled,features:{arcadeRacing:arcadeEnabled}});
         if(path==='/api/register'&&method==='POST'){
           limited('register:'+req.socket.remoteAddress,12);const d=await body(req),email=normalizedEmail(d.email);
           if(typeof d.name!=='string'||!/^\p{L}[\p{L}\p{N} _.-]{1,23}$/u.test(d.name)||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||!passwordValid(d.password))throw fail(400,'Name, email and password (12–128 characters) required.');
@@ -469,7 +485,9 @@ export function createArena({ dbPath=process.env.ARENA_DB||resolve(ROOT,'data/ar
           const audience=db.prepare(`SELECT COUNT(*) players,COALESCE(SUM(n>1),0) repeatPlayers FROM
            (SELECT e.user_id, COUNT(*) n FROM entries e JOIN matches m ON m.id=e.match_id WHERE m.status='done' AND m.created>=? GROUP BY e.user_id)`).get(since);
           const delayed=db.prepare("SELECT COUNT(*) n FROM orders WHERE status IN ('unknown','initiating','pending') AND created<=?").get(clock()-900000).n;
-          return json(res,200,{...tickets,games,audience,delayed});
+          const flow=db.prepare("SELECT COUNT(*) started,COALESCE(SUM(status='done'),0) completed,COALESCE(SUM(status='cancelled'),0) cancelled,COALESCE(SUM(status='active'),0) active FROM matches WHERE created>=?").get(since);
+          const counters=db.prepare('SELECT kind,code,SUM(n) n,MAX(minute) latest FROM operation_counts WHERE minute>? GROUP BY kind,code ORDER BY latest DESC,kind,code').all(Math.floor(clock()/60000)-1440);
+          return json(res,200,{...tickets,games,audience,delayed,flow,counters});
         }
         if(path==='/api/admin/support'&&method==='POST'){
           const actor=adminOnly(req),d=await body(req);

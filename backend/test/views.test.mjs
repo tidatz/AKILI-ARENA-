@@ -19,7 +19,7 @@ async function page(name,run,hash=""){
   const base='http://127.0.0.1:'+app.server.address().port;
   const html=readFileSync(new URL('../public/'+name+'.html',import.meta.url),'utf8');
   function node(){return {elements:{email:{value:''}},children:[],value:'',hidden:false,
-   setAttribute(k,v){this[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},
+   setAttribute(k,v){this[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a;this.textContent=""},
    reset(){},scrollIntoView(){this.scrolled=true},focus(){this.focused=true},querySelector:()=>({}),querySelectorAll:()=>[],addEventListener(k,fn){this['on'+k]=fn}}}
   const nodes=Object.fromEntries([...html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)].map(m=>[m[1],{...node(),hidden:m[0].includes(' hidden')}]));
   const get=id=>{assert.ok(nodes[id],id);return nodes[id]};
@@ -108,3 +108,16 @@ test('Help deep link requires matching player login, then focuses existing suppo
 test('Recovery deep link opens saved-code panel without requiring a mail provider',()=>page('account',async({get,charges})=>{
  assert.equal(get('recoveryPanel').open,true);assert.equal(get('emailRecovery').hidden,true);assert.equal(get('manage').hidden,true);assert.equal(charges(),0);
 },'#recover'));
+
+test('Integrated RC7 admin diagnostics and bounded support page render together and clear on lost session',()=>page('admin',async({get,submit,password,adminEmail,adminInvite,db,expire})=>{
+ await submit('setup',{email:adminEmail,invite:adminInvite,password});
+ const now=Date.now(),minute=Math.floor(now/60000);
+ db.prepare('INSERT INTO operation_counts VALUES(?,?,?,?)').run(minute,'login',401,3);
+ await get('refresh').onclick();
+ assert.match(get('flow').textContent,/Mechi zilizoanza 0/);
+ assert.match(get('mobileAccess').children[0].textContent,/HTTP 401.*Maombi 3/);
+ assert.equal(get('ticketsPage').textContent,'Ukurasa 1');
+ expire();await get('refresh').onclick();
+ assert.equal(get('mobileAccess').children.length,0);assert.equal(get('flow').textContent,'');
+ assert.equal(get('tickets').children.length,0);assert.equal(get('dashboard').hidden,true);
+}));

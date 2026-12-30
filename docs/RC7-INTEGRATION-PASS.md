@@ -1,0 +1,6 @@
+# Wave 8 — reconcile RC7 operations without losing candidate functionality
+Isolated integration of prior candidate eccc6d3501832d18c0348d6db7412e11e2d4524e and independent main 465a89b1f61bde3f41203dc62cdd8a95b26b218a. Resolved overlapping server maintenance (24-hour operations counter retention AND queue notices), health (RC7 AND arcade feature flags), operations response (bounded pagination AND aggregates), dashboard (epoch and pagination AND aggregate diagnostics). Preserved both source histories and no main/production change.
+
+New DOM-controller regression exercises aggregate rendering, pagination and clearing upon lost authorization. Both original RC7 HTTP operations tests retained. All inputs are disposable synthetic fixtures. Full local release gate required; no actual production, physical Android, provider, or new Unity build. QA10 remains exact d72f241482a264853616b793a8720d5c9d425766, not this backend revision.
+
+First strict full-race gate returned 3/4 runners with 9 correct checkpoints, one with 8; all finished and ledger balanced. This was a real failed strict gate, not a production incident. Improved only the synthetic client control strategy (staggered start and predictive checkpoint braking), preserving server physics, gate scoring, and the strict 9/9 assertion. Re-run evidence must pass separately.

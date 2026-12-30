@@ -26,9 +26,15 @@ try{
    if(c.finished||c.forfeit)return;
    const goal=(g.target-1)*4;
    // Quantized steering using only server snapshot; no direct position updates.
-   const error=(goal-c.car.offset)*.75-c.car.lateralSpeed*.18;
+   const error=(goal-c.car.offset)*.75-c.car.lateralSpeed*.25;
    const steering=error>.2?1:error<-.2?-1:0;
-   const ack=await p.call('input',{action:'drive',roomId,requestId:randomUUID(),sequence:p.seq++,steering,throttle:1,brake:0,boost:c.focus>=100});if(ack.accepted)p.accepted++;
+   // Brake before a gate when projected lane deviation could miss it. Do not
+   // change the simulation, score, gates, or server clock; only drive inputs.
+   const remaining=g.distance-c.progress;
+   const alignment=Math.abs(goal-c.car.offset);
+   const risky=c.car.passed<9&&remaining<Math.max(18,c.car.speed*.8)&&alignment>1.0;
+   const stagger=r.elapsedMs<500*i;
+   const ack=await p.call('input',{action:'drive',roomId,requestId:randomUUID(),sequence:p.seq++,steering,throttle:risky||stagger?0:1,brake:risky&&c.car.speed>9?1:0,boost:!risky&&!stagger&&alignment<1&&c.focus>=100});if(ack.accepted)p.accepted++;
   }));
   await sleep(190);
  }

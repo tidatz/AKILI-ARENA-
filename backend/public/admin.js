@@ -51,7 +51,7 @@ async function api(path,data){const r=await fetch('/api/'+path,{method:data===un
   if(!$('dashboard').hidden){
    $('dashboard').hidden=$('logout').hidden=true;
    $('auth').hidden=false;
-   for(const id of ['metrics','players','leagues','orders','audit','deletions','tickets','ops','delays'])$(id).replaceChildren();
+   for(const id of ['metrics','players','leagues','orders','audit','deletions','tickets','ops','delays','flow','mobileAccess'])$(id).replaceChildren();
    $('inviteCode').value='';$('inviteOutput').hidden=true;
    $('moderation').reset();$('moderation').hidden=true;
    $('passwordChange').reset();hideRecovery();$('adminRecovery').reset();
@@ -78,6 +78,20 @@ async function dashboard(){
  const [m,p,o,l,a,d,ops]=await Promise.all([api('admin/metrics'),api(panelUrl('players')),api(panelUrl('orders')),api(panelUrl('leagues')),api(panelUrl('audit')),api(panelUrl('deletions')),api(panelUrl('tickets'))]);
  if(epoch!==dashboardEpoch)return;
  for(const [k,data] of Object.entries({players:p,orders:o,leagues:l,audit:a,deletions:d,tickets:ops}))showPage(k,data);
+ const target=$('mobileAccess'),summary=$('flow');
+ if(target&&summary&&ops.flow){
+  const f=ops.flow,number=kind=>ops.counters.filter(x=>x.kind===kind).reduce((a,x)=>a+x.n,0);
+  summary.textContent='Mechi zilizoanza '+f.started+' • zimekamilika '+f.completed+' • zinaendelea '+f.active+' • zimekatika '+f.cancelled+'. Walioacha kwenye mechi zilizokamilika '+number('forfeit')+' • makosa ya seva '+number('server')+'.';
+  target.replaceChildren();
+  const names={login:'Kuingia',register:'Usajili',verify:'Uthibitisho'};
+  const reasons={200:'Seva imekubali',201:'Akaunti imefunguliwa',202:'Inasubiri uthibitisho',400:'Kagua taarifa',401:'Kuingia kumekataliwa',403:'Ruhusa imekataliwa',409:'Angalia kama akaunti ipo',429:'Majaribio mengi'};
+  for(const entry of ops.counters.filter(x=>names[x.kind])){
+   const li=document.createElement('li');
+   li.textContent=[names[entry.kind],reasons[entry.code]||'Kagua hitilafu','HTTP '+entry.code,'Maombi '+entry.n,new Date(entry.latest*60000).toLocaleString()].join(' • ');
+   target.append(li)
+  }
+  if(!target.children.length){const li=document.createElement('li');li.textContent='Hakuna majibu ya APK yaliyorekodiwa katika kipindi hiki.';target.append(li)}
+ }
  $('ops').textContent=ops.audience.players+' wachezaji katika mechi zilizokamilika • '+ops.audience.repeatPlayers+' wamecheza zaidi ya mara moja. '+ops.games.map(g=>g.mode+' '+g.games).join(' • ');
  $('delays').textContent=ops.delayed+' maombi ya malipo yanasubiri kwa dakika 15 au zaidi.';
  $('tickets').replaceChildren();
